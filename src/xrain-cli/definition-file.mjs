@@ -42,7 +42,7 @@ function exportDefinition(value, workspaces) {
     instructions: value.instructions,
     provider: value.provider,
     model: value.model,
-    reasoningEffort: value.reasoningEffort ?? null,
+    allowedModels: value.allowedModels ?? [], reasoningEffort: value.reasoningEffort ?? null,
     agentPreset: value.agentPreset,
     workspace,
     followUpQuestionsEnabled: value.followUpQuestionsEnabled !== false,
@@ -56,8 +56,9 @@ function exportDefinition(value, workspaces) {
 function readDefinitionFile(value) {
   if (!object(value) || value.format !== "xrain-workforce-agent-definition" || value.version !== 1 || Object.keys(value).some((key) => !["format", "version", "definition"].includes(key)) || !object(value.definition)) throw Error("invalid");
   const v = value.definition, keys = ["name", "enabled", "instructions", "provider", "model", "reasoningEffort", "agentPreset", "workspace", "nativeTools", "assistantTools", "suggestedQuestions", "businessActions", "uiPlugins"];
+  if (v.allowedModels !== undefined && (!Array.isArray(v.allowedModels) || v.allowedModels.some(item => !object(item) || Object.keys(item).some(key => !['provider', 'model'].includes(key)) || !text(item.provider, 160) || !item.provider.trim() || !text(item.model, 240) || !item.model.trim()) || new Set(v.allowedModels.map(item => JSON.stringify([item.provider, item.model]))).size !== v.allowedModels.length)) throw Error('invalid');
   if (v.followUpQuestionsEnabled !== undefined && typeof v.followUpQuestionsEnabled !== "boolean") throw Error("invalid");
-  if (keys.some(key => !(key in v)) || Object.keys(v).some((key) => ![...keys, 'disabledAssistantTools', 'inheritDefaultAssistantTools', 'nativeToolsEnabled', 'followUpQuestionsEnabled'].includes(key)) || v.nativeToolsEnabled !== undefined && typeof v.nativeToolsEnabled !== 'boolean' || v.inheritDefaultAssistantTools !== undefined && typeof v.inheritDefaultAssistantTools !== 'boolean' || v.disabledAssistantTools !== undefined && (!strings(v.disabledAssistantTools) || new Set(v.disabledAssistantTools).size !== v.disabledAssistantTools.length || !v.disabledAssistantTools.every(name => /^service_[A-Za-z0-9_-]+$/.test(name))) || !text(v.name, 160) || typeof v.enabled !== "boolean" || !text(v.instructions, Infinity) || !text(v.provider, 160) || !text(v.model, 240) || !(v.reasoningEffort === null || text(v.reasoningEffort, 160)) || !text(v.agentPreset, 160) || !object(v.workspace) || !["none", "unavailable", "direct", "registered"].includes(String(v.workspace.kind)) || v.workspace.kind === "direct" && (!text(v.workspace.path, 4096) || !v.workspace.path) || v.workspace.kind === "registered" && (!text(v.workspace.id, 160) || !v.workspace.id || v.workspace.path !== void 0 && !text(v.workspace.path, 4096)) || !(v.nativeTools === null || strings(v.nativeTools)) || !Array.isArray(v.assistantTools) || !v.assistantTools.every(validTool) || !nullableArray(v.suggestedQuestions, validQuestion) || !nullableArray(v.businessActions, validAction) || !nullableArray(v.uiPlugins, validSidebar)) throw Error("invalid");
+  if (keys.some(key => !(key in v)) || Object.keys(v).some((key) => ![...keys, 'allowedModels', 'disabledAssistantTools', 'inheritDefaultAssistantTools', 'nativeToolsEnabled', 'followUpQuestionsEnabled'].includes(key)) || v.nativeToolsEnabled !== undefined && typeof v.nativeToolsEnabled !== 'boolean' || v.inheritDefaultAssistantTools !== undefined && typeof v.inheritDefaultAssistantTools !== 'boolean' || v.disabledAssistantTools !== undefined && (!strings(v.disabledAssistantTools) || new Set(v.disabledAssistantTools).size !== v.disabledAssistantTools.length || !v.disabledAssistantTools.every(name => /^service_[A-Za-z0-9_-]+$/.test(name))) || !text(v.name, 160) || typeof v.enabled !== "boolean" || !text(v.instructions, Infinity) || !text(v.provider, 160) || !text(v.model, 240) || !(v.reasoningEffort === null || text(v.reasoningEffort, 160)) || !text(v.agentPreset, 160) || !object(v.workspace) || !["none", "unavailable", "direct", "registered"].includes(String(v.workspace.kind)) || v.workspace.kind === "direct" && (!text(v.workspace.path, 4096) || !v.workspace.path) || v.workspace.kind === "registered" && (!text(v.workspace.id, 160) || !v.workspace.id || v.workspace.path !== void 0 && !text(v.workspace.path, 4096)) || !(v.nativeTools === null || strings(v.nativeTools)) || !Array.isArray(v.assistantTools) || !v.assistantTools.every(validTool) || !nullableArray(v.suggestedQuestions, validQuestion) || !nullableArray(v.businessActions, validAction) || !nullableArray(v.uiPlugins, validSidebar)) throw Error("invalid");
   return value;
 }
 function sameWorkspacePath(left, right) {
@@ -73,7 +74,7 @@ function definitionFileChanges(file, draft, workspaces, canRestoreInheritance = 
     instructions: v.instructions,
     provider: v.provider,
     model: v.model,
-    reasoningEffort: v.reasoningEffort ?? void 0,
+    allowedModels: v.allowedModels ?? [], reasoningEffort: v.reasoningEffort ?? void 0,
     assistantTools: v.assistantTools,
     suggestedQuestions: v.suggestedQuestions ?? void 0,
     businessActions: v.businessActions ?? void 0,

@@ -211,7 +211,7 @@ test('page exchange file import/export preserves identity, revision, enabled sta
   for (const key of ['assistantTools', 'suggestedQuestions', 'businessActions', 'uiPlugins']) assert.deepEqual(imported[key], sample.definition[key]);
   const exported = join(f.directory, 'cli.json');
   assert.equal((await run(['export', id, '--out', exported])).code, 0);
-  assert.deepEqual(JSON.parse(readFileSync(exported, 'utf8')), { ...sample, definition: { ...sample.definition, nativeTools: [], enabled: false } });
+  assert.deepEqual(JSON.parse(readFileSync(exported, 'utf8')), { ...sample, definition: { ...sample.definition, allowedModels: [], nativeTools: [], enabled: false } });
   assert.equal(output(await run(['export', id, '--out', exported])).error.code, 'output_exists');
   imported.enabled = true;
   const applied = output(await run(['import', '--agent-id', id, '--expected-revision', '1', '--file', path]));
@@ -405,4 +405,16 @@ test('service exclusions round trip and legacy imports preserve target exclusion
   assert.equal(Object.hasOwn(definitionFileChanges(legacy, { ...empty, inheritDefaultAssistantTools: false }, []).changes, 'inheritDefaultAssistantTools'), false);
   assert.throws(() => readDefinitionFile({ ...file, definition: { ...file.definition, inheritDefaultAssistantTools: 'false' } }));
   assert.throws(() => readDefinitionFile({ ...file, definition: { ...file.definition, disabledAssistantTools: ['service_a', 'service_a'] } }));
+});
+
+
+test('per-agent model choices survive exchange files and partial CLI updates', async t => {
+  const allowedModels = [{ provider: 'second-provider', model: 'second-model' }];
+  const file = readDefinitionFile(exportDefinition({ ...empty, allowedModels }, []));
+  assert.deepEqual(definitionFileChanges(file, empty, []).changes.allowedModels, allowedModels);
+  assert.throws(() => readDefinitionFile({ ...file, definition: { ...file.definition, allowedModels: [...allowedModels, ...allowedModels] } }));
+  const { records, run } = await definitions(t);
+  assert.equal(output(await run(['create', '--agent-id', 'model-scope', '--name', 'Model scope', ...inline({ allowedModels })])).ok, true);
+  assert.equal(output(await run(['update', 'model-scope', '--expected-revision', '1', ...inline({ instructions: 'Preserve model choices' })])).ok, true);
+  assert.deepEqual(records.get('model-scope').allowedModels, allowedModels);
 });

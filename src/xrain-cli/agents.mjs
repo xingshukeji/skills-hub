@@ -17,7 +17,7 @@ export { writeOnce } from './http.mjs';
 
 const definitions = '/v1/dsh/agent-definitions';
 const platformAgents = '/api/xrain/v1/agents';
-const definitionFields = ['name', 'enabled', 'instructions', 'provider', 'model', 'reasoningEffort', 'agentPreset',
+const definitionFields = ['name', 'enabled', 'instructions', 'provider', 'model', 'allowedModels', 'reasoningEffort', 'agentPreset',
   'workspaceId', 'nativeTools', 'suggestedQuestions', 'followUpQuestionsEnabled', 'businessActions', 'uiPlugins', 'assistantTools'];
 const inputFields = new Set([...definitionFields, 'workspaceChange']);
 
