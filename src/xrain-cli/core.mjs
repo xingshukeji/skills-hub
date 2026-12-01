@@ -41,6 +41,7 @@ valued.add('expected-published-version');
 valued.add('context-json');
 valued.add('run-id');
 valued.add('entry-id');
+valued.add('instructions-file');
 valued.add('save-profile');
 valued.add('attach');
 for (const name of ['workforce', 'channel', 'message-seq', 'task-id', 'schedule-id', 'emoji', 'app-url', 'source-id', 'object-id', 'record-id', 'request-seq']) valued.add(name);

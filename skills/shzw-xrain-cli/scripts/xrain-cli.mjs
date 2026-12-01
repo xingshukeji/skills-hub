@@ -43,6 +43,7 @@ valued.add("expected-published-version");
 valued.add("context-json");
 valued.add("run-id");
 valued.add("entry-id");
+valued.add("instructions-file");
 valued.add("save-profile");
 valued.add("attach");
 for (const name of ["workforce", "channel", "message-seq", "task-id", "schedule-id", "emoji", "app-url", "source-id", "object-id", "record-id", "request-seq"]) valued.add(name);
@@ -2289,16 +2290,16 @@ var DeviceLogin = class extends OidcLogin {
         timer.unref?.();
       }
     };
-    const check = () => {
+    const check2 = () => {
       this.signal?.throwIfAborted();
       if (expiry.signal.aborted || Date.now() >= this.expiresAt) throw expired();
     };
     arm();
     try {
       for (; ; ) {
-        check();
+        check2();
         await this.wait(Math.min(this.interval * 1e3, this.expiresAt - Date.now(), 2147483647), void 0, { signal });
-        check();
+        check2();
         const response = await request(this.metadata.token_endpoint, {
           method: "POST",
           body,
@@ -2306,7 +2307,7 @@ var DeviceLogin = class extends OidcLogin {
           timeout: this.timeout,
           signal
         });
-        check();
+        check2();
         if (!response.ok) {
           let value;
           try {
@@ -2329,7 +2330,7 @@ var DeviceLogin = class extends OidcLogin {
         break;
       }
     } catch (error) {
-      check();
+      check2();
       throw error;
     } finally {
       clearTimeout(timer);
@@ -2343,8 +2344,8 @@ async function listenForCallback(redirectUri = REDIRECT_URI, { signal } = {}) {
   signal?.throwIfAborted();
   const expected = new URL(redirectUri);
   let accept, fail, consumed = false, callbackResponse;
-  const callback = new Promise((resolve15, reject) => {
-    accept = resolve15;
+  const callback = new Promise((resolve16, reject) => {
+    accept = resolve16;
     fail = reject;
   });
   callback.catch(() => {
@@ -2373,9 +2374,9 @@ async function listenForCallback(redirectUri = REDIRECT_URI, { signal } = {}) {
   });
   server.headersTimeout = 1e4;
   server.requestTimeout = 1e4;
-  await new Promise((resolve15, reject) => {
+  await new Promise((resolve16, reject) => {
     server.once("error", () => reject(new CliError("The local login callback port 38749 is unavailable.")));
-    server.listen(Number(expected.port), expected.hostname, resolve15);
+    server.listen(Number(expected.port), expected.hostname, resolve16);
   });
   let closed = false;
   const close = (force = false, reason = new CliError("Login callback closed before completion.", { code: "interrupted" })) => {
@@ -2402,13 +2403,13 @@ async function openBrowser(url) {
     executable = process.platform === "darwin" ? "open" : "xdg-open";
     args = [url];
   }
-  return new Promise((resolve15) => {
+  return new Promise((resolve16) => {
     const child = spawn(executable, args, { windowsHide: true, stdio: ["pipe", "ignore", "ignore"] });
-    child.on("error", () => resolve15(false));
+    child.on("error", () => resolve16(false));
     child.stdin.on("error", () => {
     });
     child.stdin.end(process.platform === "win32" ? url : void 0);
-    child.on("exit", (code) => resolve15(code === 0));
+    child.on("exit", (code) => resolve16(code === 0));
   });
 }
 function tenantSession(response, scope = "tenant") {
@@ -5091,6 +5092,8 @@ command("agent definition employee-options", runtime, [], "Read definition choic
 command("agent definition member", [...runtime, "user-id"], [slot("user-id")], "Validate one known member through the narrow definition-management directory, without gaining directory search.");
 command("agent definition limits", runtime, [], "Read the current Runtime write limit and lightweight status capability.");
 command("agent definition export", [...runtime, "agent-id", "out"], [slot("agent-id")], "Export one saved definition as a version 1 exchange file; --out must name a new file.");
+command("agent definition build", ["file", "instructions-file", "out"], [], "Build a complete version 1 file offline from settings or an existing exchange file. --instructions-file replaces only work requirements; --out must be a new file. Does not log in, publish or validate Runtime readiness.");
+command("agent definition check-file", ["file"], [], "Check a complete version 1 file and non-empty work requirements offline. Does not log in, call a model or validate Runtime readiness.");
 command("agent definition import", [...runtime, "agent-id", "expected-revision", "file", "create", "check", "workspace-path", "preset"], [], "Import a version 1 exchange file. --create with --agent-id creates that exact disabled ID; updates require --expected-revision. --workspace-path with --preset explicitly maps the target directory. --check validates readiness on the Runtime without saving.");
 command("agent definition prepare", [...runtime, "application-id", "file", "check", "update", "enable"], [], "Prepare a project definition using the application’s existing selection and the Runtime’s local workspace. Resolves ID, revision and directory automatically. --check previews without saving; --update applies shared changes to an existing definition; --enable activates after preparation.");
 command("agent publish", [...runtime, "application-id", "agent-id", "file", "source", "workspace-path", "preset", "check", "update", "enable"], [], "Publish a version 1 definition and the complete --source workspace to the Runtime. Uses an exact --agent-id or existing application selection. --workspace-path selects the target; --update applies changes; --enable activates after publication; --check previews without writing.");
@@ -5436,6 +5439,8 @@ function validateCommand(args) {
     }
     if (spec.path === "agent workspace status") args.required("workspace-path");
     if (spec.path === "agent definition export") args.required("out");
+    if (["agent definition build", "agent definition check-file"].includes(spec.path)) args.required("file");
+    if (spec.path === "agent definition build") args.required("out");
     if (spec.path === "agent definition prepare") args.required("file");
     if (["agent sidebar update", "agent sidebar remove"].includes(spec.path)) args.required("entry-id");
     if (spec.path === "agent sidebar catalog") args.required("workforce");
@@ -5588,8 +5593,8 @@ async function batchCommands(ctx) {
 
 // src/xrain-cli/agents.mjs
 import { randomBytes as randomBytes6 } from "node:crypto";
-import { writeFileSync as writeFileSync3 } from "node:fs";
-import { resolve as resolve11 } from "node:path";
+import { writeFileSync as writeFileSync4 } from "node:fs";
+import { resolve as resolve12 } from "node:path";
 import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
 
 // src/xrain-cli/definition-file.mjs
@@ -6399,8 +6404,8 @@ async function selectedIdentity(ctx, options) {
   };
   return { id: await select(), select, applicationId: app3 };
 }
-function receipt2(value, request2, check) {
-  if (!isObject(value) || value.agentId !== request2.agentId || value.digest !== request2.digest || !nonempty(value.path) || value.checked !== check || typeof value.exists !== "boolean" || !(value.previousDigest === null || typeof value.previousDigest === "string" && /^[a-f0-9]{64}$/.test(value.previousDigest)) || value.files !== request2.files.length || !Array.isArray(value.written) || !Array.isArray(value.removed) || !Array.isArray(value.createdDirectories))
+function receipt2(value, request2, check2) {
+  if (!isObject(value) || value.agentId !== request2.agentId || value.digest !== request2.digest || !nonempty(value.path) || value.checked !== check2 || typeof value.exists !== "boolean" || !(value.previousDigest === null || typeof value.previousDigest === "string" && /^[a-f0-9]{64}$/.test(value.previousDigest)) || value.files !== request2.files.length || !Array.isArray(value.written) || !Array.isArray(value.removed) || !Array.isArray(value.createdDirectories))
     failure("Runtime returned an invalid workspace publication receipt.", "invalid_response");
   return value;
 }
@@ -6544,6 +6549,70 @@ async function setAgentTools(ctx) {
   const current = await definition2(ctx, id), body = updatedDefinition(current, patch, args.integer("expected-revision"));
   const saved = await saveDefinition(ctx, id, body);
   reporter.print({ agentId: id, revision: saved.revision, nativeTools: saved.nativeTools ?? [], assistantTools: saved.assistantTools ?? [] });
+  return 0;
+}
+
+// src/xrain-cli/definition-authoring.mjs
+import { readFileSync as readFileSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { resolve as resolve11 } from "node:path";
+function check(value) {
+  let file;
+  try {
+    file = readDefinitionFile(value);
+  } catch {
+    throw new CliError("Expected a complete version 1 xrain-workforce-agent-definition file.", { code: "invalid_definition_file" });
+  }
+  const missing = ["name", "instructions", "provider", "model", "agentPreset"].filter((key) => !nonempty(file.definition[key]));
+  if (missing.length) throw new CliError(`Definition content is missing: ${missing.join(", ")}.`, { code: "invalid_definition_content", details: { fields: missing } });
+  return file;
+}
+async function authorDefinition(ctx) {
+  const { args, reporter, stdin } = ctx;
+  const source = await readJsonInput(args.required("file"), "Definition input", { limit: Infinity, stdin, utf8: true });
+  if (args.command(2) === "check-file") {
+    const file2 = check(source);
+    reporter.print({ valid: true, format: file2.format, version: file2.version, runtimeValidated: false });
+    return 0;
+  }
+  if (!isObject(source)) throw new CliError("Definition settings must be an object.", { code: "invalid_definition_file" });
+  let file;
+  if (source.format !== void 0) {
+    try {
+      file = structuredClone(readDefinitionFile(source));
+    } catch {
+      throw new CliError("Expected a complete version 1 definition to update.", { code: "invalid_definition_file" });
+    }
+  } else {
+    const defaults = exportDefinition({
+      name: "",
+      enabled: false,
+      instructions: "",
+      provider: "",
+      model: "",
+      agentPreset: "",
+      nativeTools: [],
+      assistantTools: [],
+      suggestedQuestions: [],
+      businessActions: [],
+      uiPlugins: [],
+      followUpQuestionsEnabled: false
+    }, []);
+    const unknown = Object.keys(source).filter((key) => !Object.hasOwn(defaults.definition, key));
+    if (unknown.length) throw new CliError(`Unexpected definition settings: ${unknown.join(", ")}.`, { code: "invalid_arguments" });
+    file = { ...defaults, definition: { ...defaults.definition, ...source } };
+  }
+  if (args.has("instructions-file")) {
+    const bytes = readFileSync2(args.required("instructions-file"));
+    try {
+      file.definition.instructions = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      throw new CliError("Work requirements must be UTF-8 text.", { code: "invalid_definition_content" });
+    }
+  }
+  check(file);
+  const path = resolve11(args.required("out"));
+  writeFileSync3(path, JSON.stringify(file, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
+  reporter.print({ file: path, valid: true, format: file.format, version: file.version, runtimeValidated: false });
   return 0;
 }
 
@@ -6835,6 +6904,7 @@ async function importDefinition(ctx) {
 async function definitionCommands(ctx) {
   const { args, reporter } = ctx;
   const action = args.command(2);
+  if (action === "build" || action === "check-file") return authorDefinition(ctx);
   if (action === "list") {
     reporter.print(await runtimeValue(ctx, "GET", definitions + "/summaries"));
     return 0;
@@ -6880,9 +6950,9 @@ async function definitionCommands(ctx) {
     const current = await definition2(ctx, id);
     const workspaces = current.workspaceId ? (await runtimeValue(ctx, "GET", definitions + "/options")).workspaces : [];
     if (!Array.isArray(workspaces)) throw new CliError("Runtime returned invalid workspaces.", { code: "invalid_response" });
-    const file = exportDefinition(current, workspaces), output2 = resolve11(args.required("out"));
+    const file = exportDefinition(current, workspaces), output2 = resolve12(args.required("out"));
     const bytes = Buffer.from(JSON.stringify(file, null, 2) + "\n");
-    writeFileSync3(output2, bytes, { flag: "wx", mode: 384 });
+    writeFileSync4(output2, bytes, { flag: "wx", mode: 384 });
     reporter.print({ agentId: id, revision: current.revision, runtime: runtimeConnection(ctx).runtime, output: output2, bytes: bytes.length, format: file.format, version: file.version });
     return 0;
   }
@@ -7085,7 +7155,7 @@ async function userSettingsCommands(ctx) {
 // src/xrain-cli/files.mjs
 import { openAsBlob as openAsBlob4 } from "node:fs";
 import { stat as stat5 } from "node:fs/promises";
-import { basename as basename5, resolve as resolve12 } from "node:path";
+import { basename as basename5, resolve as resolve13 } from "node:path";
 var root2 = "/api/service/files/v1/files";
 async function fileCommands(ctx) {
   const { args, reporter, store } = ctx, action = args.command(1), controller = new AbortController();
@@ -7105,7 +7175,7 @@ async function fileCommands(ctx) {
   process.on("SIGINT", interrupt);
   try {
     if (action === "upload") {
-      const input3 = resolve12(args.required("file")), info = await stat5(input3), uploaderId = args.required("uploader-id");
+      const input3 = resolve13(args.required("file")), info = await stat5(input3), uploaderId = args.required("uploader-id");
       if (!info.isFile()) throw new CliError("Upload requires a regular file.", { code: "invalid_arguments" });
       const blob = await openAsBlob4(input3), fileName = args.value("name") ?? basename5(input3);
       if (blob.size !== info.size) throw new CliError("File changed before upload.", { code: "invalid_input" });
@@ -7155,11 +7225,11 @@ async function fileCommands(ctx) {
 }
 
 // src/xrain-cli/market.mjs
-import { accessSync as accessSync2, constants as constants4, copyFileSync, existsSync as existsSync4, unlinkSync as unlinkSync3, writeFileSync as writeFileSync4 } from "node:fs";
-import { dirname as dirname6, resolve as resolve13 } from "node:path";
+import { accessSync as accessSync2, constants as constants4, copyFileSync, existsSync as existsSync4, unlinkSync as unlinkSync3, writeFileSync as writeFileSync5 } from "node:fs";
+import { dirname as dirname6, resolve as resolve14 } from "node:path";
 import { randomBytes as randomBytes7 } from "node:crypto";
 function newOutput(value) {
-  const path = resolve13(value);
+  const path = resolve14(value);
   if (existsSync4(path)) throw new CliError("Output already exists.", { code: "output_exists" });
   accessSync2(dirname6(path), constants4.W_OK);
   return path;
@@ -7167,7 +7237,7 @@ function newOutput(value) {
 function save(path, bytes) {
   const temporary = path + "." + randomBytes7(8).toString("hex") + ".part";
   try {
-    writeFileSync4(temporary, bytes, { flag: "wx" });
+    writeFileSync5(temporary, bytes, { flag: "wx" });
     copyFileSync(temporary, path, constants4.COPYFILE_EXCL);
   } finally {
     if (existsSync4(temporary)) unlinkSync3(temporary);
@@ -7260,7 +7330,7 @@ async function marketCommands(ctx) {
 // src/xrain-cli/workforce.mjs
 import { openAsBlob as openAsBlob5 } from "node:fs";
 import { readFile as readFile5, stat as stat6 } from "node:fs/promises";
-import { basename as basename6, resolve as resolve14 } from "node:path";
+import { basename as basename6, resolve as resolve15 } from "node:path";
 
 // src/xrain-cli/workforce-schedule-wait.mjs
 import { setTimeout as delay4 } from "node:timers/promises";
@@ -7298,15 +7368,15 @@ async function waitScheduleRun(ctx, operation) {
     businessSuccess: "unverified",
     nextStep: "Read or wait for this same run with the original identity. Inspect its conversation and business result; do not start a replacement."
   });
-  const check = () => {
+  const check2 = () => {
     if (controller.signal.aborted || performance.now() >= deadline) throw new Error("observation stopped");
   };
   try {
     target2 = await memberTarget(ctx, "workforce", { signal: controller.signal });
     while (true) {
-      check();
+      check2();
       const run = memberValue(await target2.send("GET", route));
-      check();
+      check2();
       if (!isObject(run) || run.id !== runId || run.scheduleId !== scheduleId || !statuses3.has(run.status))
         throw new CliError("Workforce returned a run receipt that does not match the original target.", { code: "invalid_response" });
       lastRun = run;
@@ -7389,7 +7459,7 @@ async function workforceCommands(ctx) {
       const catalog = memberValue(await send2("GET", "/api/cli/v1/workbench/speech"));
       if (!isObject(catalog?.selection) || !Number.isSafeInteger(catalog.maxAudioBytes) || catalog.maxAudioBytes < 0)
         throw new CliError("The speech service returned invalid input capabilities.", { code: "invalid_response" });
-      const file = resolve14(args.required("file"));
+      const file = resolve15(args.required("file"));
       const audio = catalog.maxAudioBytes === 0 ? await readFile5(file) : readLimited(file, catalog.maxAudioBytes, "Audio");
       body = { ...catalog.selection, ...body, audioBase64: audio.toString("base64") };
     }
@@ -7425,7 +7495,7 @@ async function workforceCommands(ctx) {
   }
   let upload;
   if (operation.upload) {
-    const path = resolve14(args.required("file"));
+    const path = resolve15(args.required("file"));
     const info = await stat6(path);
     if (!info.isFile()) throw new CliError("An attachment must be a regular file.", { code: "invalid_arguments" });
     const blob = await openAsBlob5(path);

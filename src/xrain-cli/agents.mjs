@@ -10,6 +10,7 @@ import { runtimeRuns } from './runtime-runs.mjs';
 import { applicationAgentIdentity, applicationId, identifier, runtimeOrigin } from './agent-target.mjs';
 import { memberTarget, memberValue } from './member-target.mjs';
 import { publishAgent, publicationStatus, showAgentTools, setAgentTools } from './agent-publication.mjs';
+import { authorDefinition } from './definition-authoring.mjs';
 
 export { identifier } from './agent-target.mjs';
 export { writeOnce } from './http.mjs';
@@ -227,6 +228,7 @@ async function importDefinition(ctx) {
 async function definitionCommands(ctx) {
   const { args, reporter } = ctx;
   const action = args.command(2);
+  if (action === 'build' || action === 'check-file') return authorDefinition(ctx);
   if (action === 'list') { reporter.print(await runtimeValue(ctx, 'GET', definitions + '/summaries')); return 0; }
   if (action === 'options') { reporter.print(await runtimeValue(ctx, 'GET', definitions + '/options')); return 0; }
   if (action === 'employee-options') { reporter.print(await runtimeValue(ctx, 'GET', definitions + '/employee-options')); return 0; }

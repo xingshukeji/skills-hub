@@ -1,6 +1,6 @@
 ---
 name: shzw-workforce-business-development
-description: 使用 XRain 与 Workforce 的既有能力完成业务建模与开发、规划平台二开项目源码结构、接入独立应用，或维护公共宿主的组合与裁剪。用于对象字段和 E-R 关系核对、销售接待、资料协作、记录文件导入导出与业务编排、业务页面和智能体工具，以及“像邮箱一样接入应用”“裁掉模块后还有残留”。按真实业务和应用范围选择平台复用、配置、实现与验证；公共宿主修改由 Workforce 责任项目承担。
+description: 使用 XRain 与 Workforce 的既有能力完成业务建模与开发、规划平台二开项目源码结构、接入独立应用，或维护公共宿主的组合与裁剪。用于对象字段和 E-R 关系核对、销售接待、资料协作、记录文件导入导出与业务编排、业务页面、编写智能体工作要求与验收用例，以及智能体工具、“像邮箱一样接入应用”和“裁掉模块后还有残留”。按实际场景选择平台复用、配置、实现和验证。公共宿主修改由 Workforce 责任项目承担。
 metadata:
   author: 苏州苏宏助为智能科技有限公司
   source: SKILL.md
@@ -47,6 +47,7 @@ metadata:
 | 权限与记录协作 | [授权](references/authorization.md)、[人员/组织/分享/交接](references/organization-and-collaboration.md) |
 | 外部系统与配置 | [集成](references/integration.md)、[变量/设置/Token](references/configuration-and-api.md) |
 | 自动执行与时间 | [函数/Trigger/Routine](references/automation.md)、[地区与日期](references/regional-context.md) |
+| 编写智能体工作要求及验收用例 | [编写 Workforce 智能体](references/agent-authoring.md) |
 | 页面与智能体 | [元数据与前端](references/metadata-and-ui.md)、[宿主与工具](references/implementation.md)、[工具文件、发现与启用](references/service-tools.md)、[自定义业务侧栏与智能体](references/business-sidebar.md)、[智能体定义、文件与选用](references/agent-access.md) |
 | SDK 取得、版本、公开导出与调用 | [Workforce SDK](references/workforce-sdk.md) |
 | 独立应用接入、认证与业务使用 | [应用接入](modes/integration/GUIDE.md) |

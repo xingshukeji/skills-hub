@@ -79,6 +79,8 @@ command('agent definition employee-options', runtime, [], 'Read definition choic
 command('agent definition member', [...runtime, 'user-id'], [slot('user-id')], 'Validate one known member through the narrow definition-management directory, without gaining directory search.');
 command('agent definition limits', runtime, [], 'Read the current Runtime write limit and lightweight status capability.');
 command('agent definition export', [...runtime, 'agent-id', 'out'], [slot('agent-id')], 'Export one saved definition as a version 1 exchange file; --out must name a new file.');
+command('agent definition build', ['file', 'instructions-file', 'out'], [], 'Build a complete version 1 file offline from settings or an existing exchange file. --instructions-file replaces only work requirements; --out must be a new file. Does not log in, publish or validate Runtime readiness.');
+command('agent definition check-file', ['file'], [], 'Check a complete version 1 file and non-empty work requirements offline. Does not log in, call a model or validate Runtime readiness.');
 command('agent definition import', [...runtime, 'agent-id', 'expected-revision', 'file', 'create', 'check', 'workspace-path', 'preset'], [], 'Import a version 1 exchange file. --create with --agent-id creates that exact disabled ID; updates require --expected-revision. --workspace-path with --preset explicitly maps the target directory. --check validates readiness on the Runtime without saving.');
 command('agent definition prepare', [...runtime, 'application-id', 'file', 'check', 'update', 'enable'], [], 'Prepare a project definition using the application’s existing selection and the Runtime’s local workspace. Resolves ID, revision and directory automatically. --check previews without saving; --update applies shared changes to an existing definition; --enable activates after preparation.');
 command('agent publish', [...runtime, 'application-id', 'agent-id', 'file', 'source', 'workspace-path', 'preset', 'check', 'update', 'enable'], [], 'Publish a version 1 definition and the complete --source workspace to the Runtime. Uses an exact --agent-id or existing application selection. --workspace-path selects the target; --update applies changes; --enable activates after publication; --check previews without writing.');
@@ -352,6 +354,8 @@ export function validateCommand(args) {
     if (spec.path === 'agent publish') { args.required('file'); args.required('source'); }
     if (spec.path === 'agent workspace status') args.required('workspace-path');
     if (spec.path === 'agent definition export') args.required('out');
+    if (['agent definition build', 'agent definition check-file'].includes(spec.path)) args.required('file');
+    if (spec.path === 'agent definition build') args.required('out');
     if (spec.path === 'agent definition prepare') args.required('file');
     if (['agent sidebar update', 'agent sidebar remove'].includes(spec.path)) args.required('entry-id');
     if (spec.path === 'agent sidebar catalog') args.required('workforce');
