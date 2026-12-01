@@ -4902,6 +4902,18 @@ var workforceOperations = [
   define6("applications", "GET", "/app-center/applications"),
   define6("account open", "GET", "/context", { browser: "desktop-account?return=" }),
   define6("enterprise open", "GET", "/context", { browser: "enterprise-management" }),
+  define6("model list", "GET", "/enterprise-management/models", { description: "Read tenant model connections and their current revision as a tenant administrator." }),
+  define6("model discover", "GET", "/enterprise-management/models/discovery?connectionId={connection-id}", { description: "Discover candidates from an existing saved connection without changing the catalog." }),
+  define6("model save", "PUT", "/enterprise-management/models/connections", {
+    input: "object",
+    modelManagement: true,
+    description: "Save an existing or new connection using its stable connectionId and the observed numeric expectedRevision. Supply secrets through protected JSON on stdin."
+  }),
+  define6("model test", "POST", "/enterprise-management/models/test", {
+    input: "object",
+    modelManagement: true,
+    description: "Run a short test of a saved model using connectionId, model and the observed numeric expectedRevision."
+  }),
   define6("task list", "GET", "/tasks"),
   define6("task show", "GET", "/tasks/{task-id}"),
   define6("task create", "POST", "/tasks", { input: "object", taskReceipt: "creationIssues" }),
@@ -7441,6 +7453,8 @@ async function workforceCommands(ctx) {
     body = await readJsonInput(args.required("request-json", args.value("file")), "Workforce request", { stdin: ctx.stdin });
     if (!isObject(body)) throw new CliError("Workforce requests must be JSON objects.");
     registerSecrets(reporter, body);
+    if (operation.modelManagement && (!Number.isSafeInteger(body.expectedRevision) || body.expectedRevision < 0 || typeof body.connectionId !== "string" || !/^[\w-]+$/u.test(body.connectionId)))
+      throw new CliError("Model management requires the original connectionId and a nonnegative integer expectedRevision.", { code: "invalid_arguments" });
     if (ctx.spec.path === "workforce session create" && Object.keys(body).some((key) => !["taskId", "agentId", "source", "requestId"].includes(key)))
       throw new CliError("Session creation accepts taskId, agentId, source and requestId. Task grants remain private to the host.", { code: "invalid_arguments" });
   }
@@ -7472,7 +7486,8 @@ async function workforceCommands(ctx) {
     applicationId: operation.native ? body?.applicationId ?? args.value("application-id") : appId,
     operation: operation.path,
     target: operation.publication && isObject(body?.target) ? Object.fromEntries(["kind", "userId", "channelId"].filter((key) => typeof body.target[key] === "string").map((key) => [key, body.target[key]])) : Object.fromEntries([...operation.route.matchAll(/\{([^}]+)\}/g)].map(([, name]) => [name, args.value(name)])),
-    ...Object.fromEntries(["requestId", "clientMessageId", "taskId", "expectedRevision"].filter((key) => typeof body?.[key] === "string").map((key) => [key, body[key]]))
+    ...Object.fromEntries(["requestId", "clientMessageId", "taskId", "expectedRevision"].filter((key) => typeof body?.[key] === "string").map((key) => [key, body[key]])),
+    ...operation.modelManagement ? { connectionId: body.connectionId, expectedRevision: body.expectedRevision } : {}
   };
   const command2 = operation.path === "workforce session command";
   if (operation.download) {
@@ -7517,7 +7532,7 @@ async function workforceCommands(ctx) {
     }
     return result2;
   };
-  const recovery2 = operation.publication ? "Application message outcome is unknown. Preserve the original application, target and clientMessageId. Look up the original request if its channelId is known; do not resend or replay a batch." : operation.path.startsWith("workforce speech ") ? "Speech outcome is unknown. Read the current speech catalog before another action; do not replay this write or a batch." : "Workforce outcome is unknown. Read the same Task, message, schedule or original session using the same identity; do not replay this write or a batch.";
+  const recovery2 = operation.publication ? "Application message outcome is unknown. Preserve the original application, target and clientMessageId. Look up the original request if its channelId is known; do not resend or replay a batch." : operation.modelManagement ? "Model operation outcome is unknown. Use workforce model list to read the original connection and current revision before deciding whether to act again." : operation.path.startsWith("workforce speech ") ? "Speech outcome is unknown. Read the current speech catalog before another action; do not replay this write or a batch." : "Workforce outcome is unknown. Read the same Task, message, schedule or original session using the same identity; do not replay this write or a batch.";
   const result = operation.method === "GET" || operation.readOnly ? await call() : await writeOnce(call, recovery2, details);
   const taskReceipt = result?.[operation.taskReceipt];
   if (operation.taskReceipt && (Array.isArray(taskReceipt) && taskReceipt.length > 0 || taskReceipt === "unavailable"))

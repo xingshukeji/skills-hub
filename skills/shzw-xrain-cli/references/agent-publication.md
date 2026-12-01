@@ -2,6 +2,19 @@
 
 用于将项目交付的智能体定义和配套工作空间一起交付到目标 Runtime。定义、工具和目录由 Runtime 保存；个人订阅策略、审批和应用选用由 XRain 保存。连接、登录与身份核对沿[智能体命令](agents.md)执行。
 
+## 离线编写与校验定义文件
+
+新建定义时，先把实际可用的 `name`、`provider`、`model`、`agentPreset` 和需要覆盖的配置写入 JSON 设置文件，将工作要求保存在 Markdown。`build` 补齐版本 1 的固定字段并调用现有交换文件校验器；不需要登录，也不发起网络请求。它不会替使用者选择目标环境的模型或工具。
+
+```text
+agent definition build --file settings.json --instructions-file instructions.md --out definition.json
+agent definition check-file --file definition.json
+```
+
+`--out` 必须是新文件，避免覆盖既有草稿。`--file` 也可传入已有完整定义，或用 `-` 从标准输入读取 JSON。基于完整定义调整工作要求时保留其工作区、工具、启用状态和其他设置；线上更新仍沿原 ID 与当前修订执行。`--instructions-file` 指向本机 UTF-8 文件，省略时采用 JSON 中已有工作要求。固定结构由程序生成，业务要求仍需按实际场景审核。
+
+`check-file` 复用导入合同，并检查名称、工作要求、模型及工作模式非空。它只证明文件格式和必要内容完整，返回 `runtimeValidated: false`。已有文件或模型输出先用它检查，失败时修复文件；之后才按下文 `import --check` 或完整发布核对目标 Runtime。`build` 已执行相同校验，无需紧接着重复 `check-file`。实际回复和业务结果由场景验收确认。
+
 ## 完整发布
 
 准备版本 1 的 `xrain-workforce-agent-definition` 文件，以及只包含本次交付内容的工作空间目录。目录中的隐藏技能、脚本、二进制文件和空目录都会交付；符号链接、特殊文件、跨平台冲突名称及 Runtime 保留的 `.xrain-` 名称会被拒绝，不静默忽略文件。不要将包含凭据、真实业务数据或运行状态的开发目录作为交付源。

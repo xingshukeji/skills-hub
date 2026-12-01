@@ -34,20 +34,7 @@ agent use <agentId> [--application-id <应用ID> | --personal]
 
 `list` 返回不含完整工作要求的摘要，`show` 按 ID 读取单条定义。CLI 直接使用当前 Runtime 接口；缺失接口、鉴权失败、服务故障或无效响应保留原错误。定义输入、合并后完整保存、读取和导出不采用固定字节准入，也不受通用 32 MiB 输入或响应限制。保存不先查询 limits；显式查询的 maxDefinitionBytes 为 null 时，表示目标 Runtime 已取消保存字节门槛。旧版本仍可拒绝请求，CLI 保留原错误且不自动重发。
 
-`employee-options` 读取员工关联可选定义，只需要 Runtime 声明的关联读取权限，不读取完整定义、工具或工作要求。`member` 供定义管理者按已知 userId 核验成员，沿原窄目录门禁，不开放人员搜索。两者均保留原权限拒绝和租户隔离。
-
-## 离线编写与校验定义文件
-
-新建定义时，先把实际可用的 `name`、`provider`、`model`、`agentPreset` 和需要覆盖的配置写入 JSON 设置文件，将工作要求保存在 Markdown。`build` 补齐版本 1 的固定字段并调用现有交换文件校验器；不需要登录，也不发起网络请求。它不会替使用者选择目标环境的模型或工具。
-
-```text
-agent definition build --file settings.json --instructions-file instructions.md --out definition.json
-agent definition check-file --file definition.json
-```
-
-`--out` 必须是新文件，避免覆盖既有草稿。`--file` 也可传入已有完整定义，或用 `-` 从标准输入读取 JSON。基于完整定义调整工作要求时保留其工作区、工具、启用状态和其他设置；线上更新仍沿原 ID 与当前修订执行。`--instructions-file` 指向本机 UTF-8 文件，省略时采用 JSON 中已有工作要求。固定结构由程序生成，业务要求仍需按实际场景审核。
-
-`check-file` 复用导入合同，并检查名称、工作要求、模型及工作模式非空。它只证明文件格式和必要内容完整，返回 `runtimeValidated: false`。已有文件或模型输出先用它检查，失败时修复文件；之后才按下文 `import --check` 或完整发布核对目标 Runtime。`build` 已执行相同校验，无需紧接着重复 `check-file`。实际回复和业务结果由场景验收确认。
+`employee-options` 读取员工关联可选定义，只需要 Runtime 声明的关联读取权限，不读取完整定义、工具或工作要求。`member` 供定义管理者按已知 userId 核验成员，沿原窄目录门禁，不开放人员搜索。两者均保留原权限拒绝和租户隔离。离线编写与校验见[定义文件准备](agent-publication.md#离线编写与校验定义文件)。
 
 ## 发起和继续对话
 

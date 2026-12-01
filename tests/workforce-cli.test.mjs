@@ -2,12 +2,50 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { fixture, mockServer, respond } from './helpers.mjs';
 const output = value => JSON.parse(value.stdout);
 function setup(f, url) {
   f.store.save({ activeProfile: 'Demo', profiles: { Demo: { server: url, tenant: 'TEN', applicationId: 'APP' } } });
   f.store.saveSession('Demo', url, 'TEN', 'platform-session', Date.now() + 300000);
 }
+
+test('model administration uses the original member session, revision and connection', async t => {
+  const f = fixture(t), platform = await mockServer(t, (_hit, res) => respond(res, { tenantId: 'TEN', userId: 'human' }));
+  setup(f, platform.url);
+  const secret = 'synthetic-key-only-for-this-test';
+  let status = 200;
+  const host = await mockServer(t, (hit, res) => {
+    assert.equal(hit.headers['x-xrain-expected-user-id'], 'human');
+    assert.equal(hit.headers['x-xrain-expected-tenant-id'], 'TEN');
+    assert.equal(hit.headers['x-xrain-application-id'], 'APP');
+    if (hit.method === 'PUT') assert.equal(hit.json().apiKey, secret);
+    if (!status) return res.destroy();
+    respond(res, status === 200 ? { revision: 4, connections: [] } : { error: { code: 'MODEL_REVISION_CONFLICT' } }, status);
+  });
+  const run = (command, value) => f.run(['workforce', 'model', ...command, '--workforce', host.url, '--json', ...(value ? ['--request-json', '-'] : [])],
+    value ? { stdin: Readable.from([Buffer.from(JSON.stringify(value))]) } : {});
+  const request = { connectionId: 'lab', expectedRevision: 3, source: 'vendor', apiKey: secret };
+  for (const [verb, value] of [[['list']], [['discover', 'lab']], [['save'], request], [['test'], { connectionId: 'lab', expectedRevision: 3, model: 'sample' }]]) {
+    const result = await run(verb, value);
+    assert.equal(result.code, 0, result.stdout);
+    assert.ok(!result.stdout.includes(secret));
+  }
+  assert.deepEqual(host.hits.map(hit => [hit.method, hit.url]), [
+    ['GET', '/api/cli/v1/enterprise-management/models'],
+    ['GET', '/api/cli/v1/enterprise-management/models/discovery?connectionId=lab'],
+    ['PUT', '/api/cli/v1/enterprise-management/models/connections'],
+    ['POST', '/api/cli/v1/enterprise-management/models/test'],
+  ]);
+  status = 409;
+  assert.equal(output(await run(['save'], request)).error.serverCode, 'MODEL_REVISION_CONFLICT');
+  status = 0;
+  const lost = await run(['save'], request);
+  assert.equal(output(lost).error.code, 'outcome_unknown');
+  assert.equal(output(lost).error.details.connectionId, 'lab');
+  assert.ok(!lost.stdout.includes(secret));
+  assert.equal(host.hits.length, 6, 'a lost write is never replayed');
+});
 
 for (const [command, route, readCommand, readRoute] of [
   [['session', 'cancel', 'original'], '/workbench/sessions/original/cancel', ['session', 'history', 'original'], '/workbench/sessions/original/history'],

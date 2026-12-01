@@ -4,6 +4,14 @@
 
 租户管理员代其他成员操作时，先按[代理执行](login.md#租户管理员代理执行)取得该成员的独立profile，再执行以下成员命令。平台保留代理操作者，消息发送者仍是该成员；不能用管理员自己的发送成功证明成员有权执行。多人验证应分别回读发送者、接收者和无权第三人的结果。
 
+## 租户模型管理
+
+使用当前租户管理员的原平台会话。先执行 `workforce model list` 读取修订号及可用厂商和网关。用 `workforce model save --request-json -` 保存连接，`workforce model discover <connection-id>` 读取候选，`workforce model test --request-json -` 发起试调用。CLI 与网页共用权限和状态。
+
+`save` 接收 `connectionId`、从 `list` 读取的整数 `expectedRevision`、`name`、`source`、`enabled` 和 `models`。首次创建自行生成一个稳定连接 ID，此后保留。`models` 是连接的完整型号清单，每项包含 `id`、`enabled` 和可选 `name`、`contextWindow`、`maxTokens`、`inputModalities`。修改某个型号前回读并保留其他型号。厂商直连的 `source` 为 `vendor`，提供 `api`、`baseURL` 及创建或换绑所需的 `apiKey`，内置目录可提供 `catalogProvider`。网关的 `source` 为 `gateway`，仅用返回的 `gatewayId` 选择预设。将含密钥的 JSON 通过受控标准输入交付，避免写入工作区、日志或批处理参数。
+
+可先用 `models: []` 保存，再用 `discover` 读取目录，选择型号后带新修订号保存。`test` 接收 `connectionId`、`model` 和当前整数 `expectedRevision`，只发起一次短试调用。冲突或结果不明时用 `list` 核对原连接与修订，核对后再决定下一次操作。模型启用后，用 [智能体定义命令](agents.md) 的 `agent definition options` 确认 `provider` 和 `model`，再按原定义修订执行 `agent definition update`，保留其他设置。
+
 ## 人员与沟通
 
 ```text

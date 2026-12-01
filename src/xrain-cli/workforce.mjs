@@ -36,6 +36,9 @@ export async function workforceCommands(ctx) {
     body = await readJsonInput(args.required('request-json', args.value('file')), 'Workforce request', { stdin: ctx.stdin });
     if (!isObject(body)) throw new CliError('Workforce requests must be JSON objects.');
     registerSecrets(reporter, body);
+    if (operation.modelManagement && (!Number.isSafeInteger(body.expectedRevision) || body.expectedRevision < 0
+      || typeof body.connectionId !== 'string' || !/^[\w-]+$/u.test(body.connectionId)))
+      throw new CliError('Model management requires the original connectionId and a nonnegative integer expectedRevision.', { code: 'invalid_arguments' });
     if (ctx.spec.path === 'workforce session create' && Object.keys(body).some(key => !['taskId', 'agentId', 'source', 'requestId'].includes(key)))
       throw new CliError('Session creation accepts taskId, agentId, source and requestId. Task grants remain private to the host.', { code: 'invalid_arguments' });
   }
@@ -65,7 +68,8 @@ export async function workforceCommands(ctx) {
     operation: operation.path, target: operation.publication && isObject(body?.target)
       ? Object.fromEntries(['kind', 'userId', 'channelId'].filter(key => typeof body.target[key] === 'string').map(key => [key, body.target[key]]))
       : Object.fromEntries([...operation.route.matchAll(/\{([^}]+)\}/g)].map(([, name]) => [name, args.value(name)])),
-    ...Object.fromEntries(['requestId', 'clientMessageId', 'taskId', 'expectedRevision'].filter(key => typeof body?.[key] === 'string').map(key => [key, body[key]])) };
+    ...Object.fromEntries(['requestId', 'clientMessageId', 'taskId', 'expectedRevision'].filter(key => typeof body?.[key] === 'string').map(key => [key, body[key]])),
+    ...(operation.modelManagement ? { connectionId: body.connectionId, expectedRevision: body.expectedRevision } : {}) };
   const command = operation.path === 'workforce session command';
   if (operation.download) {
     const controller = new AbortController(), interrupt = () => controller.abort();
@@ -103,6 +107,7 @@ export async function workforceCommands(ctx) {
     return result;
   };
   const recovery = operation.publication ? 'Application message outcome is unknown. Preserve the original application, target and clientMessageId. Look up the original request if its channelId is known; do not resend or replay a batch.'
+    : operation.modelManagement ? 'Model operation outcome is unknown. Use workforce model list to read the original connection and current revision before deciding whether to act again.'
     : operation.path.startsWith('workforce speech ') ? 'Speech outcome is unknown. Read the current speech catalog before another action; do not replay this write or a batch.'
     : 'Workforce outcome is unknown. Read the same Task, message, schedule or original session using the same identity; do not replay this write or a batch.';
   const result = operation.method === 'GET' || operation.readOnly ? await call() : await writeOnce(call, recovery, details);

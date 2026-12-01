@@ -19,7 +19,7 @@ metadata:
 
 只需解释或建议时按已知事实给出下一步，不重复索要已确认的目标或授权。实际操作按命中专题继续；工具或权限不足时说明具体缺项。
 
-- Task、群聊、附件和计划：[Workforce](references/workforce.md)。
+- Task、群聊、附件、计划和租户模型管理：[Workforce](references/workforce.md)。
 - 邮箱和顾客：[子应用](references/applications.md)；记录及导入导出：[命令](references/commands.md)。
 - 智能体定义、工具和工作区：[智能体](references/agents.md)；定义与工作空间完整发布、配置查询和管理：[发布与配置](references/agent-publication.md)；人员权限：[管理](references/management.md)；应用包：[安装与恢复](references/installation.md)。
 - 从项目源码发布函数或运行指定版本用例：[项目函数](references/project-functions.md)。组装、发布版本、应用选用和业务调用分别核验。
