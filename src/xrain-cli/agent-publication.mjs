@@ -71,6 +71,8 @@ export async function publishAgent(ctx) {
   try { current = await definition(ctx, id); }
   catch (error) { if (!(error instanceof CliError && error.httpStatus === 404 && error.serverCode === 'AGENT_DEFINITION_NOT_FOUND')) throw error; }
   const expected = current?.revision ?? null, reference = file.definition.workspace;
+  if (args.has('expected-revision') && Number(args.value('expected-revision')) !== (expected ?? 0))
+    failure('The definition changed after preview. Read the current revision before publication.', 'definition_revision_conflict', { expectedRevision: Number(args.value('expected-revision')), actualRevision: expected });
   const sourceSpace = reference.kind === 'registered' ? options.workspaces.find(item => item.id === reference.id) : undefined;
   const boundSpace = current && !current.workspaceUnavailable ? options.workspaces.find(item => item.id === current.workspaceId) : undefined;
   // The saved or configured target supplies machine-local paths; never use a

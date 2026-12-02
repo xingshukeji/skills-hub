@@ -33,8 +33,20 @@ function inputs(f) {
   mkdirSync(source); writeFileSync(join(source, 'guide.txt'), 'workspace'); writeFileSync(file, JSON.stringify(exchange));
   return ['agent', 'publish', '--agent-id', 'fixed', '--file', file, '--source', source, '--workspace-path', '/target', '--json'];
 }
-test('publication does not replay a workspace write with a lost receipt and retains the exact recovery identity', async t => {
+test('publication rejects a stale preview before touching the workspace', async t => {
   const f = fixture(t), args = inputs(f);
+  const service = await mockServer(t, (hit, res) => {
+    assert.equal(hit.method, 'GET');
+    if (hit.url.endsWith('/options')) return respond(res, { workspaces: [], supportsWorkspacePublication: true, supportsWorkspacePublicationPreconditions: true, supportsDefinitionValidation: true });
+    return respond(res, { agentId: 'fixed', revision: 8 });
+  });
+  f.profile(service.url, 'tenant', 'synthetic');
+  const result = await f.run([...args, '--runtime', service.url, '--expected-revision', '7']);
+  assert.equal(JSON.parse(result.stdout).error.code, 'definition_revision_conflict');
+  assert.ok(service.hits.every(hit => hit.method === 'GET'));
+});
+test('publication does not replay a workspace write with a lost receipt and retains the exact recovery identity', async t => {
+  const f = fixture(t), args = [...inputs(f), '--expected-revision', '0'];
   const service = await mockServer(t, (hit, res) => {
     if (hit.url.endsWith('/options')) return respond(res, { workspaces: [], supportsWorkspacePublication: true, supportsWorkspacePublicationPreconditions: true, supportsDefinitionValidation: true, supportsNativeToolInheritanceReset: true });
     if (hit.url.endsWith('/items/fixed')) return respond(res, { error: 'AGENT_DEFINITION_NOT_FOUND' }, 404);

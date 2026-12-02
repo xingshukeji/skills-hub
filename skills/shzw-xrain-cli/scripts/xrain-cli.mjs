@@ -5108,7 +5108,7 @@ command("agent definition build", ["file", "instructions-file", "out"], [], "Bui
 command("agent definition check-file", ["file"], [], "Check a complete version 1 file and non-empty work requirements offline. Does not log in, call a model or validate Runtime readiness.");
 command("agent definition import", [...runtime, "agent-id", "expected-revision", "file", "create", "check", "workspace-path", "preset"], [], "Import a version 1 exchange file. --create with --agent-id creates that exact disabled ID; updates require --expected-revision. --workspace-path with --preset explicitly maps the target directory. --check validates readiness on the Runtime without saving.");
 command("agent definition prepare", [...runtime, "application-id", "file", "check", "update", "enable"], [], "Prepare a project definition using the application’s existing selection and the Runtime’s local workspace. Resolves ID, revision and directory automatically. --check previews without saving; --update applies shared changes to an existing definition; --enable activates after preparation.");
-command("agent publish", [...runtime, "application-id", "agent-id", "file", "source", "workspace-path", "preset", "check", "update", "enable"], [], "Publish a version 1 definition and the complete --source workspace to the Runtime. Uses an exact --agent-id or existing application selection. --workspace-path selects the target; --update applies changes; --enable activates after publication; --check previews without writing.");
+command("agent publish", [...runtime, "application-id", "agent-id", "file", "source", "workspace-path", "preset", "check", "update", "enable", "expected-revision"], [], "Publish a version 1 definition and the complete --source workspace to the Runtime. Uses an exact --agent-id or existing application selection. --workspace-path selects the target; --update applies changes; --enable activates after publication; --check previews without writing. --expected-revision rejects changes since preview (0 requires a new definition).");
 command("agent config show", [...runtime, "agent-id"], [slot("agent-id")], "Read the complete saved agent configuration and revision. Platform policy and application bindings use agent policy and agent application.");
 command("agent config update", [...runtime, "agent-id", "expected-revision", "values", "values-json", "file", "workspace-path", "preset"], [slot("agent-id")], "Update agent configuration at its observed revision, preserving omitted fields.");
 command("agent definition create", [...runtime, "agent-id", "name", "values", "values-json", "file", "workspace-path", "preset"], [], "Create a disabled definition. --workspace-path and --preset select an existing Runtime directory.");
@@ -5439,10 +5439,11 @@ function validateCommand(args) {
       throw new CliError("--purpose must be result, issues, maintenance or remaining.", { code: "invalid_arguments" });
   }
   if (spec.path.startsWith("agent ")) {
-    if (spec.options.includes("expected-revision") && (spec.path !== "agent definition import" || args.has("agent-id") && !args.has("create"))) {
+    if (spec.options.includes("expected-revision") && spec.path !== "agent publish" && (spec.path !== "agent definition import" || args.has("agent-id") && !args.has("create"))) {
       args.required("expected-revision");
       args.integer("expected-revision");
     }
+    if (spec.path === "agent publish" && args.has("expected-revision") && (!/^\d+$/.test(args.value("expected-revision")) || !Number.isSafeInteger(Number(args.value("expected-revision"))))) throw new CliError("--expected-revision must be a nonnegative integer.", { code: "invalid_arguments" });
     if (spec.options.includes("values-json")) exclusive(["values", "values-json", "file"]);
     if (["agent definition update", "agent config update", "agent tool set", "agent sidebar set", "agent sidebar add", "agent sidebar update", "agent application set", "agent workspace browse", "agent workspace create", "agent workspace register"].includes(spec.path) && !["values", "values-json", "file"].some((name) => args.has(name)) && !(["agent definition update", "agent config update"].includes(spec.path) && args.has("workspace-path"))) throw new CliError("A JSON input is required.", { code: "invalid_arguments" });
     if (spec.path === "agent publish") {
@@ -6437,6 +6438,8 @@ async function publishAgent(ctx) {
     if (!(error instanceof CliError && error.httpStatus === 404 && error.serverCode === "AGENT_DEFINITION_NOT_FOUND")) throw error;
   }
   const expected = current?.revision ?? null, reference = file.definition.workspace;
+  if (args.has("expected-revision") && Number(args.value("expected-revision")) !== (expected ?? 0))
+    failure("The definition changed after preview. Read the current revision before publication.", "definition_revision_conflict", { expectedRevision: Number(args.value("expected-revision")), actualRevision: expected });
   const sourceSpace = reference.kind === "registered" ? options.workspaces.find((item) => item.id === reference.id) : void 0;
   const boundSpace = current && !current.workspaceUnavailable ? options.workspaces.find((item) => item.id === current.workspaceId) : void 0;
   const path = args.value("workspace-path") ?? (current?.workspaceDirect && !current.workspaceUnavailable ? current.workspacePath : void 0) ?? boundSpace?.cwd ?? sourceSpace?.cwd;
