@@ -8,6 +8,8 @@ command 按原生 execution.commandId 和 execution.result.kind 校验回执。k
 
 所有命令接在 `node "<skill目录>/scripts/xrain-cli.mjs"` 后。先按 [连接与认证](configuration.md) 保存服务方提供的 Runtime 入口、登录并核对平台及 Runtime 的本人身份；以下示例省略共同的 `--profile <连接> --auth session --json`。Runtime 命令复用该 profile，也可用 `--runtime <Runtime origin>` 单次覆盖。所选平台凭据会发送到该地址，不能从平台地址推断它。
 
+需要在中断后回查试用时，给 `agent chat start` 指定 `--session-receipt` 和新文件路径。创建会话后、发送前写入会话、请求与目标标识。文件写入失败会停止发送。文件存在只证明会话已创建，使用原请求执行 `agent chat wait` 确认结果。
+
 ## 职责和顺序
 
 Runtime 持有智能体定义、工作区和工具配置；XRain 持有个人订阅规则、申请、批准和应用选用。新建定义先保存为停用；完成模型、工作方式和有效工作区后再按明确要求启用。公开策略允许个人主动订阅，私有策略的申请需批准。个人资格和应用选用分别判断：应用使用按应用准入和业务权限，不要求个人订阅；管理权也不等于个人订阅。定义与订阅不创建 AI 员工账号。
@@ -41,7 +43,7 @@ agent use <agentId> [--application-id <应用ID> | --personal]
 `agent chat` 使用 Runtime 的真实会话、所选定义及当前主体权限；工具可能读取或修改实际资料。按明确授权发送输入，验证时可使用不涉及业务写入的合成问题。应用入口使用 profile 配置的应用或显式 `--application-id`；已配置应用时可用 `--personal` 选择个人入口并遵循本人订阅规则。续聊、等待和回答待处理事项时使用原会话相同的 Runtime 和应用上下文。命令结果提供实际 Runtime 与 applicationId；切换 profile 后由使用者选回原目标或显式指定，不按名称猜测。
 
 ```text
-agent chat start <agentId> --message-file <输入.txt>
+agent chat start <agentId> --message-file <输入.txt> [--session-receipt <新回执文件>]
 agent chat send <sessionId> --message-file <输入.txt>
 agent chat list
 agent chat list --all

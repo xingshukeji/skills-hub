@@ -22,7 +22,7 @@ function segment(value) {
   return encodeURIComponent(value);
 }
 var flags = /* @__PURE__ */ new Set(["help", "json", "device", "no-browser", "native", "password-stdin", "no-total", "check", "create", "update", "enable", "wait", "maintain-installed-version", "mine", "all", "agent", "personal", "release", "standard-workforce", "no-standard-workforce"]);
-var valued = new Set("server tenant scope tenant-id user-id bearer token-name auth profile name timeout exchange namespace label dir source output file package entity id query query-json values values-json filter filter-json page page-size search fields sort user role permission-set roles permission-sets permissions names version-id installation operation request-json expected-revision request-id request-key wait-timeout poll-interval runtime agent-id application-id visibility decision workspace-id workspace-path preset session-id action-ref message message-file job options-json out application plan-revision action status cursor through-seq before-seq view-version source-row match-value code purpose import-source-key setting mib bytes expected-bytes value".split(" "));
+var valued = new Set("server tenant scope tenant-id user-id bearer token-name auth profile name timeout exchange namespace label dir source output file package entity id query query-json values values-json filter filter-json page page-size search fields sort user role permission-set roles permission-sets permissions names version-id installation operation request-json expected-revision expected-workspace-digest session-receipt request-id request-key wait-timeout poll-interval runtime agent-id application-id visibility decision workspace-id workspace-path preset session-id action-ref message message-file job options-json out application plan-revision action status cursor through-seq before-seq view-version source-row match-value code purpose import-source-key setting mib bytes expected-bytes value".split(" "));
 valued.add("line");
 valued.add("project");
 valued.add("key");
@@ -5062,7 +5062,7 @@ command("metadata entities", api2, [], "List the target environment object regis
 command("metadata describe", [...api2, "entity"], [slot("entity")], "Read entity fields and constraints; metadata visibility does not imply runtime CRUD access.");
 var runtime = [...api2, "runtime"];
 command("agent directory", [...runtime, "application-id", "personal", "mine"], [], "Discover definitions and current use eligibility from the selected Runtime. --mine limits personal results to approved subscriptions.");
-command("agent chat start", [...runtime, "agent-id", "application-id", "personal", "message", "message-file", "attach", "request-id", "wait-timeout", "context-json"], [slot("agent-id")], "Create a conversation, upload each --attach FILE to that session, submit one input and wait for its own completed turn. Object references do not grant Task tools.");
+command("agent chat start", [...runtime, "agent-id", "application-id", "personal", "message", "message-file", "attach", "request-id", "wait-timeout", "context-json", "session-receipt"], [slot("agent-id")], "Create a conversation, upload each --attach FILE to that session, submit one input and wait for its own completed turn. --session-receipt FILE records session and request IDs before sending. Object references do not grant Task tools.");
 command("agent run start", [...runtime, "agent-id", "application-id", "personal", "message", "message-file"], [slot("agent-id")], "Submit one managed run through /xrain/runs using its own run context and Runtime-supported default service tools. The run ID is server assigned; no automatic retry.");
 command("agent run show", [...runtime, "run-id"], [slot("run-id")], "Read the original managed run using the same identity. Results are bounded in-memory Runtime state.");
 command("agent ephemeral directory", [...runtime, "application-id", "personal"], [], "List agents available for stateless text generation.");
@@ -5108,7 +5108,7 @@ command("agent definition build", ["file", "instructions-file", "out"], [], "Bui
 command("agent definition check-file", ["file"], [], "Check a complete version 1 file and non-empty work requirements offline. Does not log in, call a model or validate Runtime readiness.");
 command("agent definition import", [...runtime, "agent-id", "expected-revision", "file", "create", "check", "workspace-path", "preset"], [], "Import a version 1 exchange file. --create with --agent-id creates that exact disabled ID; updates require --expected-revision. --workspace-path with --preset explicitly maps the target directory. --check validates readiness on the Runtime without saving.");
 command("agent definition prepare", [...runtime, "application-id", "file", "check", "update", "enable"], [], "Prepare a project definition using the application’s existing selection and the Runtime’s local workspace. Resolves ID, revision and directory automatically. --check previews without saving; --update applies shared changes to an existing definition; --enable activates after preparation.");
-command("agent publish", [...runtime, "application-id", "agent-id", "file", "source", "workspace-path", "preset", "check", "update", "enable", "expected-revision"], [], "Publish a version 1 definition and the complete --source workspace to the Runtime. Uses an exact --agent-id or existing application selection. --workspace-path selects the target; --update applies changes; --enable activates after publication; --check previews without writing. --expected-revision rejects changes since preview (0 requires a new definition).");
+command("agent publish", [...runtime, "application-id", "agent-id", "file", "source", "workspace-path", "preset", "check", "update", "enable", "expected-revision", "expected-workspace-digest"], [], "Publish a version 1 definition and the complete --source workspace to the Runtime. Uses an exact --agent-id or existing application selection. --workspace-path selects the target; --update applies changes; --enable activates after publication; --check previews without writing. --expected-revision rejects changes since preview (0 requires a new definition). --expected-workspace-digest pins the reviewed SHA-256, absent directory or unmanaged directory.");
 command("agent config show", [...runtime, "agent-id"], [slot("agent-id")], "Read the complete saved agent configuration and revision. Platform policy and application bindings use agent policy and agent application.");
 command("agent config update", [...runtime, "agent-id", "expected-revision", "values", "values-json", "file", "workspace-path", "preset"], [slot("agent-id")], "Update agent configuration at its observed revision, preserving omitted fields.");
 command("agent definition create", [...runtime, "agent-id", "name", "values", "values-json", "file", "workspace-path", "preset"], [], "Create a disabled definition. --workspace-path and --preset select an existing Runtime directory.");
@@ -5449,6 +5449,8 @@ function validateCommand(args) {
     if (spec.path === "agent publish") {
       args.required("file");
       args.required("source");
+      if (args.has("expected-workspace-digest") && !/^(?:absent|unmanaged|[0-9a-f]{64})$/.test(args.required("expected-workspace-digest")))
+        throw new CliError("Use the reviewed SHA-256, absent or unmanaged.", { code: "invalid_arguments" });
     }
     if (spec.path === "agent workspace status") args.required("workspace-path");
     if (spec.path === "agent definition export") args.required("out");
@@ -5735,7 +5737,7 @@ function definitionFileChanges(file, draft, workspaces, canRestoreInheritance = 
 // src/xrain-cli/agent-chat.mjs
 import { randomUUID } from "node:crypto";
 import { openAsBlob as openAsBlob3 } from "node:fs";
-import { readFile as readFile3, stat as stat4 } from "node:fs/promises";
+import { readFile as readFile3, stat as stat4, writeFile as writeFile3 } from "node:fs/promises";
 import { basename as basename4, resolve as resolve9 } from "node:path";
 import { performance as performance4 } from "node:perf_hooks";
 
@@ -6273,7 +6275,21 @@ async function chatCommands(ctx, helpers) {
         if (!isObject(result) || !nonempty(result.sessionId)) throw new CliError("Runtime returned an invalid session receipt.", { code: "invalid_response" });
         return result;
       }, "Session creation outcome is unknown. Inspect your conversation list before creating another.", { agentId, requestId, ...context });
-      sessionId = created.sessionId;
+      sessionId = helpers.identifier(created.sessionId, "Session ID");
+      if (args.has("session-receipt")) {
+        try {
+          await writeFile3(
+            args.required("session-receipt"),
+            JSON.stringify({ agentId, sessionId, requestId, ...context }),
+            { flag: "wx", mode: 384, flush: true }
+          );
+        } catch {
+          throw new CliError("Cannot record the created session. No input submitted.", {
+            code: "session_receipt_failed",
+            details: { sessionId, requestId, inputSubmitted: false }
+          });
+        }
+      }
       reporter.progress(`Session ID: ${sessionId}`);
     }
     sessionId = helpers.identifier(sessionId, "Session ID");
@@ -6462,6 +6478,14 @@ async function publishAgent(ctx) {
   if (current && (currentPath !== path || current.agentPreset !== preset || current.workspaceUnavailable)) changedFields.push("workspace");
   const request2 = { agentId: id, revision: expected, path, files: snapshot.files, directories: snapshot.directories, digest: snapshot.digest };
   const preview = receipt2(await runtimeValue(ctx, "POST", root + "/workspace-publication/check", request2), request2, true);
+  const baseline = args.value("expected-workspace-digest");
+  const observed = preview.previousDigest ?? (preview.exists ? "unmanaged" : "absent");
+  if (baseline !== void 0 && baseline !== observed)
+    failure(
+      "Workspace changed after preview. Inspect the original workspace before publishing.",
+      "workspace_digest_conflict",
+      { expectedDigest: baseline, actualDigest: observed }
+    );
   let validation;
   if (preview.exists) validation = await validateCandidate(ctx, id, expected, body);
   if (args.has("check")) {
@@ -7611,7 +7635,7 @@ async function applicationUserCommand(ctx) {
 }
 
 // src/xrain-cli/anbang.mjs
-import { readFile as readFile6, writeFile as writeFile3 } from "node:fs/promises";
+import { readFile as readFile6, writeFile as writeFile4 } from "node:fs/promises";
 import { createHash as createHash4 } from "node:crypto";
 async function anbangCommands(ctx) {
   const { args, reporter } = ctx, action = args.command(2);
@@ -7627,7 +7651,7 @@ async function anbangCommands(ctx) {
       if (typeof cases.contentBase64 !== "string") throw new CliError("Invalid default workbook receipt.", { code: "invalid_response" });
       const bytes = Buffer.from(cases.contentBase64, "base64");
       if (createHash4("sha256").update(bytes).digest("hex") !== cases.digest) throw new CliError("Default workbook digest mismatch.", { code: "invalid_response" });
-      await writeFile3(args.required("out"), bytes, { flag: "wx" });
+      await writeFile4(args.required("out"), bytes, { flag: "wx" });
       reporter.print({ out: args.value("out"), digest: cases.digest, count: cases.rows?.length, tenantId: target2.identity.tenantId });
       return 0;
     }
@@ -7663,7 +7687,7 @@ async function anbangCommands(ctx) {
         const exported = await call("export", { rows, results });
         const bytes = Buffer.from(exported.contentBase64, "base64");
         if (createHash4("sha256").update(bytes).digest("hex") !== exported.digest) throw new CliError("Report digest mismatch.", { code: "invalid_response" });
-        await writeFile3(args.value("out"), bytes, { flag: "wx" });
+        await writeFile4(args.value("out"), bytes, { flag: "wx" });
         out = args.value("out");
       } catch (error) {
         reportError = { code: error.code, message: error.message, httpStatus: error.httpStatus, serverCode: error.serverCode };

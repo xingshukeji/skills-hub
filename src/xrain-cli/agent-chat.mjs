@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { openAsBlob } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { CliError, isObject, jsonInput, nonempty, readJsonInput, registerSecrets, segment } from './core.mjs';
@@ -437,7 +437,16 @@ export async function chatCommands(ctx, helpers) {
         if (!isObject(result) || !nonempty(result.sessionId)) throw new CliError('Runtime returned an invalid session receipt.', { code: 'invalid_response' });
         return result;
       }, 'Session creation outcome is unknown. Inspect your conversation list before creating another.', { agentId, requestId, ...context });
-      sessionId = created.sessionId;
+      sessionId = helpers.identifier(created.sessionId, 'Session ID');
+      if (args.has('session-receipt')) {
+        try {
+          await writeFile(args.required('session-receipt'), JSON.stringify({ agentId, sessionId, requestId, ...context }),
+            { flag: 'wx', mode: 0o600, flush: true });
+        } catch {
+          throw new CliError('Cannot record the created session. No input submitted.', { code: 'session_receipt_failed',
+            details: { sessionId, requestId, inputSubmitted: false } });
+        }
+      }
       reporter.progress(`Session ID: ${sessionId}`);
     }
     sessionId = helpers.identifier(sessionId, 'Session ID');

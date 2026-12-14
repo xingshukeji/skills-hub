@@ -94,6 +94,11 @@ export async function publishAgent(ctx) {
   if (current && (currentPath !== path || current.agentPreset !== preset || current.workspaceUnavailable)) changedFields.push('workspace');
   const request = { agentId: id, revision: expected, path, files: snapshot.files, directories: snapshot.directories, digest: snapshot.digest };
   const preview = receipt(await runtimeValue(ctx, 'POST', root + '/workspace-publication/check', request), request, true);
+  const baseline = args.value('expected-workspace-digest');
+  const observed = preview.previousDigest ?? (preview.exists ? 'unmanaged' : 'absent');
+  if (baseline !== undefined && baseline !== observed)
+    failure('Workspace changed after preview. Inspect the original workspace before publishing.', 'workspace_digest_conflict',
+      { expectedDigest: baseline, actualDigest: observed });
   let validation;
   if (preview.exists) validation = await validateCandidate(ctx, id, expected, body);
   if (args.has('check')) {

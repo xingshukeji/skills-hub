@@ -28,7 +28,7 @@ agent publish --file <定义.json> --source <交付工作空间目录> --agent-i
 agent workspace status <稳定ID> --workspace-path <Runtime目标目录>
 ```
 
-预览与执行之间需防止并发修改时，给 `agent publish` 增加 `--expected-revision <回读修订>`。首次创建可传 `0`，表示目标定义必须尚不存在；更新传当前正整数修订。校验失败会在交付文件前停止，重新回读后再决定如何处理，不能自行覆盖新版。
+预览与执行之间需防止并发修改时，给 `agent publish` 增加 `--expected-revision <回读修订>`。首次创建可传 `0`，表示目标定义必须尚不存在；更新传当前正整数修订。同时传入 `--expected-workspace-digest` 锁定预览所见的 workspace.previousDigest。该值为空时，目录不存在用 `absent`，已存在但无发布记录用 `unmanaged`。CLI 拒绝基线变化，最终写入仍由 Runtime 校验发布摘要。校验失败会在交付文件前停止，重新回读后再决定如何处理，不能自行覆盖新版。
 
 省略 `--agent-id` 时，从当前应用的默认或唯一绑定解析已有稳定 ID；应用资格里的 `selected` 表示个人订阅，不用于筛选应用绑定。没有唯一绑定时不创建新身份。目标目录优先取显式 `--workspace-path`，其次取已有有效的直接目录或登记工作区，最后取源定义的逻辑工作区在 Runtime 中的配置目录；保留目标已绑定工作区的 ID，不要求源、目标电脑使用相同登记 ID。不会将源电脑导出的直接路径当作另一台机器的默认目标。工作模式取定义中的 `agentPreset`，也可用 `--preset` 明确选择目标可用模式。目标目录不存在时，在已有父目录下创建一层目录；父目录准备仍可用 `agent workspace create`。
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { spawn } from 'node:child_process';
@@ -179,12 +179,29 @@ function setup(t, { pending = false, initialPending = false, interrupted = false
   return { servicePromise, state: () => ({ requestId, creates, sends }) };
 }
 
-test('chat starts and continues the selected agent only after observing its own completed turn', async t => {
+test('chat never submits input or overwrites an existing session receipt', async t => {
   const f = fixture(t), mock = setup(t), service = await mock.servicePromise;
   f.profile(service.url, 'tenant-demo', 'synthetic-token');
   const options = ['--runtime', service.url, '--application-id', 'app-1', '--wait-timeout', '3', '--json'];
-  const started = await f.run(['agent', 'chat', 'start', 'agent-one', '--message', 'first message', ...options]);
+  const occupied = join(f.directory, 'existing.json');
+  writeFileSync(occupied, 'original');
+  const refused = await f.run(['agent', 'chat', 'start', 'agent-one', '--message', 'not sent',
+    '--session-receipt', occupied, ...options]);
+  assert.equal(result(refused).error.code, 'session_receipt_failed');
+  assert.equal(result(refused).error.details.inputSubmitted, false);
+  assert.equal(readFileSync(occupied, 'utf8'), 'original');
+  assert.equal(mock.state().sends, 0);
+});
+
+test('chat persists its original context, then starts and continues the selected agent through completion', async t => {
+  const f = fixture(t), mock = setup(t), service = await mock.servicePromise;
+  f.profile(service.url, 'tenant-demo', 'synthetic-token');
+  const options = ['--runtime', service.url, '--application-id', 'app-1', '--wait-timeout', '3', '--json'];
+  const file = join(f.directory, 'session.json');
+  const started = await f.run(['agent', 'chat', 'start', 'agent-one', '--message', 'first message', '--session-receipt', file, ...options]);
   assert.equal(started.code, 0, started.stdout); const first = result(started).data;
+  assert.deepEqual(JSON.parse(readFileSync(file)), { sessionId: first.sessionId, requestId: first.requestId,
+    agentId: 'agent-one', runtime: service.url, applicationId: 'app-1' });
   assert.equal(first.sessionId, 'session-1'); assert.equal(first.status, 'completed'); assert.equal(first.answer, 'new answer');
   assert.deepEqual(first.toolCalls, [{ callId: 'tool-1', name: 'read', status: 'succeeded',
     result: { turn: 2, message: { role: 'tool', toolCallId: 'tool-1', isError: false } } }]); assert.equal(first.requestId, mock.state().requestId);

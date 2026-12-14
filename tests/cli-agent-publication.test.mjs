@@ -147,7 +147,12 @@ test('publication carries the observed workspace digest and stops on a concurren
     return respond(res, { error: 'WORKSPACE_PUBLICATION_CONFLICT' }, 409);
   });
   f.profile(service.url, 'tenant', 'synthetic');
-  const result = await f.run([...args, '--runtime', service.url]);
+  for (const baseline of ['absent', 'unmanaged', 'b'.repeat(64)]) {
+    const stale = await f.run([...args, '--runtime', service.url, '--expected-workspace-digest', baseline]);
+    assert.equal(JSON.parse(stale.stdout).error.code, 'workspace_digest_conflict');
+  }
+  assert.ok(!service.hits.some(hit => hit.url.endsWith('/workspace-publication')));
+  const result = await f.run([...args, '--runtime', service.url, '--expected-workspace-digest', observed]);
   assert.equal(JSON.parse(result.stdout).error.serverCode, 'WORKSPACE_PUBLICATION_CONFLICT');
   assert.equal(service.hits.filter(hit => hit.url.endsWith('/workspace-publication')).length, 1);
   assert.equal(service.hits.some(hit => hit.url === '/v1/dsh/agent-definitions' || hit.url.endsWith('/enabled')), false);
