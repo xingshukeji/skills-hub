@@ -8,8 +8,6 @@ command 按原生 execution.commandId 和 execution.result.kind 校验回执。k
 
 所有命令接在 `node "<skill目录>/scripts/xrain-cli.mjs"` 后。先按 [连接与认证](configuration.md) 保存服务方提供的 Runtime 入口、登录并核对平台及 Runtime 的本人身份；以下示例省略共同的 `--profile <连接> --auth session --json`。Runtime 命令复用该 profile，也可用 `--runtime <Runtime origin>` 单次覆盖。所选平台凭据会发送到该地址，不能从平台地址推断它。
 
-需要在中断后回查试用时，给 `agent chat start` 指定 `--session-receipt` 和新文件路径。创建会话后、发送前写入会话、请求与目标标识。文件写入失败会停止发送。文件存在只证明会话已创建，使用原请求执行 `agent chat wait` 确认结果。
-
 ## 职责和顺序
 
 Runtime 持有智能体定义、工作区和工具配置；XRain 持有个人订阅规则、申请、批准和应用选用。新建定义先保存为停用；完成模型、工作方式和有效工作区后再按明确要求启用。公开策略允许个人主动订阅，私有策略的申请需批准。个人资格和应用选用分别判断：应用使用按应用准入和业务权限，不要求个人订阅；管理权也不等于个人订阅。定义与订阅不创建 AI 员工账号。
@@ -54,7 +52,7 @@ agent chat pending --session-id <sessionId>
 agent chat respond <actionRef> --values-json <回答.json>
 ```
 
-`--message-file <文件>` 读取原 UTF-8 文本，使用 `-` 从标准输入读取；也可用 `--message` 直接输入。完整输入由各原服务核验类型、资格及原生模型合同，CLI 不另设文字容量准入。新建会话使用 `xrain-cli` 来源；默认列表只列该来源，`--all` 显示当前主体的其他来源。`start` 建立新会话并发送一条输入，`send` 继续准确指定的已有会话。命令在提交前输出 sessionId 和 requestId；可用 `--request-id` 提供原稳定编号。CLI 原样传递请求与响应编号，不按智能体名称的格式改写或拒绝。 文件输入见[对话附件](agent-attachments.md)。
+`--message-file <文件>` 读取原 UTF-8 文本，使用 `-` 从标准输入读取；也可用 `--message` 直接输入。完整输入由各原服务核验类型、资格及原生模型合同，CLI 不另设文字容量准入。新建会话使用 `xrain-cli` 来源；默认列表只列该来源，`--all` 显示当前主体的其他来源。`start` 建立新会话并发送一条输入，`send` 继续准确指定的已有会话。命令在提交前输出 sessionId 和 requestId；可用 `--request-id` 提供原稳定编号。需要在中断后回查试用时，给 `agent chat start` 指定 `--session-receipt` 和新文件路径。创建会话后、发送前写入会话、请求与目标标识。文件写入失败会停止发送。文件存在只证明会话已创建，使用原请求执行 `agent chat wait` 确认结果。CLI 原样传递请求与响应编号，不按智能体名称的格式改写或拒绝。 文件输入见[对话附件](agent-attachments.md)。
 
 应用对话开始或发送前，从当前成员可读目录核对默认业务工具协议 1；旧 Runtime 未声明支持时返回 `tools.runtime_unsupported`，不创建会话、上传或提交输入。历史、列表和已有轮次回查继续使用原接口；个人对话不受此应用工具检查影响。命令等待本次请求自己的 `turn/end`，默认最多 120 秒，可用 `--wait-timeout` 调整。该总预算在本地输入校验后、首次网络操作前开始，覆盖 `start` 的会话创建，以及流连接、输入提交回执和本轮结果跟随，不在各阶段重新计时。单次 HTTP 请求仍受 `--timeout` 约束。已经观察到同一 requestId、输入及本轮结束的完成事件时，可先于迟到的提交回执返回。`completed` 表示原 Runtime 已完成该轮；没有文字回复时保留空 answer，不另判失败。文字答复不证明业务结果正确；`toolCalls` 的每项包含原 callId、状态及 result。result 保留原 tool/result 数据中的正文、错误和元数据，凭据仍脱敏；可从中取得原记录 ID 或具体失败原因。`history` 的工具结果使用相同 result，`hasMore` 表示当前返回并非完整历史。工具失败不改变原轮次的完成状态，轮次失败时原回执保留在 error.details.toolCalls。
 
