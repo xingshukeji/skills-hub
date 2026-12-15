@@ -119,6 +119,11 @@ export function newDefinition(id, value) {
   return { aiUserId: '', agentId: id, revision: null, enabled: false, instructions: '', provider: '', model: '',
     agentPreset: '', workspaceId: null, toolSelectionVersion: 1, nativeTools: [], assistantTools: [], allowedCallerUserIds: [], ...value };
 }
+// Runtime omits empty MCP grants on read. Keep [] on the wire when clearing a real grant.
+export function sameDefinitionField(key, current, body) {
+  return key === 'mcpServers' ? isDeepStrictEqual(current[key] ?? [], body[key] ?? []) :
+    isDeepStrictEqual(current[key], key === 'nativeTools' && body[key] === null ? undefined : body[key]);
+}
 export function updatedDefinition(current, patch, expected) {
   if (current.revision !== expected) throw new CliError('Definition revision changed. Review the current definition before saving.', {
     code: 'conflict', details: { agentId: current.agentId, expectedRevision: expected, currentRevision: current.revision },
@@ -174,7 +179,7 @@ async function prepareDefinition(ctx) {
   workspaceChange(patch);
   const body = current ? updatedDefinition(current, patch, expected) : newDefinition(id, patch);
   const validation = await validateCandidate(ctx, id, expected, body);
-  const changedFields = current ? definitionFields.filter(key => !isDeepStrictEqual(current[key], key === 'nativeTools' && body[key] === null ? undefined : body[key])) : [];
+  const changedFields = current ? definitionFields.filter(key => !sameDefinitionField(key, current, body)) : [];
   if (current?.workspaceUnavailable && !changedFields.includes('workspaceId')) changedFields.push('workspaceId');
   const context = { applicationId: app, runtime: connection.runtime, workspace: { id: workspace.id, path: workspace.cwd, agentPreset: file.definition.agentPreset }, changedFields,
     ...(warnings.length ? { warnings } : {}) };
@@ -336,6 +341,14 @@ export async function agentCommands(ctx) {
   }
   if (action === 'mcp') {
     const body = sub === 'list' ? {} : await objectInput(args);
+    if (args.has('agent-id')) {
+      const agentId = identifier(args.required('agent-id'), 'Agent ID');
+      const app = applicationId(runtimeConnection(ctx).profile);
+      const call = () => runtimeValue(ctx, 'POST', '/v1/dsh/workbench-mcp', { ...body, agentId, action: sub },
+        app ? { 'X-XRain-Application-Id': app } : {});
+      reporter.print(sub === 'authorization' ? await call() : await writeOnce(call, 'Check the authorization status before retrying.', { operation: spec.path }));
+      return 0;
+    }
     const call = () => runtimeValue(ctx, 'POST', definitions + '/tools/mcp', { ...body, action: sub });
     reporter.print(['list', 'authorization'].includes(sub) ? await call() :
       await writeOnce(call, 'Check agent mcp list before retrying the operation.', { operation: spec.path }));

@@ -367,6 +367,9 @@ test('project preparation resolves the selected identity, current revision and l
     assert.deepEqual(records.get('platform-renamed-agent').assistantTools, sample.definition.assistantTools);
     state.selection = { applicationId: state.applicationId, defaultAgentId: null,
       items: [{ agentId: 'platform-renamed-agent', selected: false, canUse: true, requireUserSubscription: false }] };
+    const cleared = { ...sample.definition, workspace: { kind: 'registered', id: 'project' }, nativeTools: [], mcpServers: [] };
+    writeFileSync(file, JSON.stringify({ ...sample, definition: cleared }));
+    assert.equal(Object.hasOwn(records.get('platform-renamed-agent'), 'mcpServers'), false);
     const unchanged = output(await run([...args, '--enable']));
     assert.equal(unchanged.data.operation, 'unchanged'); assert.equal(unchanged.data.revision, 2);
     records.get('platform-renamed-agent').instructions = 'Local edit';

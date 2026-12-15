@@ -5,7 +5,7 @@ import { CliError, isObject, jsonInput, nonempty, sha256 } from './core.mjs';
 import { applicationAgentIdentity, applicationId, identifier } from './agent-target.mjs';
 import { apiValue, writeOnce } from './http.mjs';
 import { definitionFileChanges } from './definition-file.mjs';
-import { definition, exchangeFile, newDefinition, runtimeConnection, runtimeValue, saveDefinition, updatedDefinition, validateCandidate } from './agents.mjs';
+import { definition, exchangeFile, newDefinition, runtimeConnection, runtimeValue, sameDefinitionField, saveDefinition, updatedDefinition, validateCandidate } from './agents.mjs';
 
 const root = '/v1/dsh/agent-definitions';
 const failure = (message, code = 'invalid_arguments', details) => { throw new CliError(message, { code, details }); };
@@ -88,7 +88,7 @@ export async function publishAgent(ctx) {
   const { changes } = definitionFileChanges(mapped, current ?? newDefinition(id, {}), options.workspaces);
   const patch = Object.fromEntries(Object.entries(changes).filter(([key]) => !['workspaceDirect', 'workspaceUnavailable', 'workspacePath'].includes(key)));
   const body = current ? updatedDefinition(current, patch, expected) : newDefinition(id, patch);
-  const changedFields = current ? Object.keys(patch).filter(key => !['workspaceChange', 'nativeTools'].includes(key) && !isDeepStrictEqual(body[key], current[key])) : [];
+  const changedFields = current ? Object.keys(patch).filter(key => !['workspaceChange', 'nativeTools'].includes(key) && !sameDefinitionField(key, current, body)) : [];
   if (current && !isDeepStrictEqual(current.nativeTools, body.nativeTools === null ? undefined : body.nativeTools)) changedFields.push('nativeTools');
   const currentPath = current?.workspacePath ?? options.workspaces.find(item => item.id === current?.workspaceId)?.cwd;
   if (current && (currentPath !== path || current.agentPreset !== preset || current.workspaceUnavailable)) changedFields.push('workspace');
@@ -123,7 +123,7 @@ export async function publishAgent(ctx) {
     stage = 'verification';
     const actual = await definition(ctx, id), status = await runtimeValue(ctx, 'POST', root + '/workspace-publication/status', { agentId: id, path });
     const fields = ['name', 'instructions', 'provider', 'model', 'allowedModels', 'reasoningEffort', 'agentPreset', 'mcpServers', 'nativeTools', 'nativeToolsEnabled', 'assistantTools', 'disabledAssistantTools', 'inheritDefaultAssistantTools', 'suggestedQuestions', 'followUpQuestionsEnabled', 'businessActions', 'uiPlugins'];
-    const definitionMatches = fields.every(key => key === 'mcpServers' ? isDeepStrictEqual(actual[key] ?? [], body[key] ?? []) : isDeepStrictEqual(actual[key], key === 'nativeTools' && body[key] === null ? undefined : body[key]));
+    const definitionMatches = fields.every(key => sameDefinitionField(key, actual, body));
     const directoryMatches = registered ? actual.workspaceId === space.id : actual.workspaceDirect === true && actual.workspacePath === workspace.path;
     if (actual.revision !== saved.revision || actual.enabled !== saved.enabled || !definitionMatches || !directoryMatches || actual.workspaceUnavailable ||
         status.agentId !== id || status.path !== workspace.path || status.digest !== snapshot.digest || !Array.isArray(status.files) || status.files.length !== snapshot.files.length || status.files.some(item => item.status !== 'intact') ||

@@ -5114,8 +5114,10 @@ command("agent config update", [...runtime, "agent-id", "expected-revision", "va
 command("agent definition create", [...runtime, "agent-id", "name", "values", "values-json", "file", "workspace-path", "preset"], [], "Create a disabled definition. --workspace-path and --preset select an existing Runtime directory.");
 command("agent definition update", [...runtime, "agent-id", "expected-revision", "values", "values-json", "file", "workspace-path", "preset"], [slot("agent-id")], "Apply a JSON patch or select an existing directory using an explicitly observed revision.");
 for (const action of ["enable", "disable"]) command(`agent definition ${action}`, [...runtime, "agent-id", "expected-revision"], [slot("agent-id")], "Change enabled state using an explicitly observed revision; preserve other settings.");
+for (const operation of ["authorize", "authorization"])
+  command("agent mcp " + operation, [...runtime, "agent-id", "application-id", "personal", "file", "values-json"], [], "Supply {id, revision}. Use --agent-id for your own connection from agent directory.");
 command("agent mcp list", runtime, [], "List MCP services, revisions and discovered tools without connection secrets.");
-for (const operation of ["save", "enable", "disable", "delete", "probe", "restart", "authorize", "authorization"])
+for (const operation of ["save", "enable", "disable", "delete", "probe", "restart"])
   command("agent mcp " + operation, [...runtime, "file", "values-json"], [], "Supply {id, revision} in a JSON file. Save requires config and omits revision for a new service.");
 command("agent tool native", [...runtime, "workspace-id", "workspace-path", "preset"], [], "Read native tools for an existing directory or registered workspace and its preset.");
 command("agent tool business", runtime, [], "Read the business tools available in the current Runtime context.");
@@ -6478,7 +6480,7 @@ async function publishAgent(ctx) {
   const { changes } = definitionFileChanges(mapped, current ?? newDefinition(id, {}), options.workspaces);
   const patch = Object.fromEntries(Object.entries(changes).filter(([key]) => !["workspaceDirect", "workspaceUnavailable", "workspacePath"].includes(key)));
   const body = current ? updatedDefinition(current, patch, expected) : newDefinition(id, patch);
-  const changedFields = current ? Object.keys(patch).filter((key) => !["workspaceChange", "nativeTools"].includes(key) && !isDeepStrictEqual2(body[key], current[key])) : [];
+  const changedFields = current ? Object.keys(patch).filter((key) => !["workspaceChange", "nativeTools"].includes(key) && !sameDefinitionField(key, current, body)) : [];
   if (current && !isDeepStrictEqual2(current.nativeTools, body.nativeTools === null ? void 0 : body.nativeTools)) changedFields.push("nativeTools");
   const currentPath = current?.workspacePath ?? options.workspaces.find((item) => item.id === current?.workspaceId)?.cwd;
   if (current && (currentPath !== path || current.agentPreset !== preset || current.workspaceUnavailable)) changedFields.push("workspace");
@@ -6526,7 +6528,7 @@ async function publishAgent(ctx) {
     stage = "verification";
     const actual = await definition2(ctx, id), status = await runtimeValue(ctx, "POST", root + "/workspace-publication/status", { agentId: id, path });
     const fields2 = ["name", "instructions", "provider", "model", "allowedModels", "reasoningEffort", "agentPreset", "mcpServers", "nativeTools", "nativeToolsEnabled", "assistantTools", "disabledAssistantTools", "inheritDefaultAssistantTools", "suggestedQuestions", "followUpQuestionsEnabled", "businessActions", "uiPlugins"];
-    const definitionMatches = fields2.every((key) => key === "mcpServers" ? isDeepStrictEqual2(actual[key] ?? [], body[key] ?? []) : isDeepStrictEqual2(actual[key], key === "nativeTools" && body[key] === null ? void 0 : body[key]));
+    const definitionMatches = fields2.every((key) => sameDefinitionField(key, actual, body));
     const directoryMatches = registered ? actual.workspaceId === space.id : actual.workspaceDirect === true && actual.workspacePath === workspace.path;
     if (actual.revision !== saved.revision || actual.enabled !== saved.enabled || !definitionMatches || !directoryMatches || actual.workspaceUnavailable || status.agentId !== id || status.path !== workspace.path || status.digest !== snapshot.digest || !Array.isArray(status.files) || status.files.length !== snapshot.files.length || status.files.some((item) => item.status !== "intact") || !Array.isArray(status.directories) || status.directories.length !== snapshot.directories.length || status.directories.some((item) => item.status !== "intact"))
       failure("The published definition or workspace changed during verification.", "publication_changed");
@@ -6812,6 +6814,9 @@ function newDefinition(id, value) {
     ...value
   };
 }
+function sameDefinitionField(key, current, body) {
+  return key === "mcpServers" ? isDeepStrictEqual3(current[key] ?? [], body[key] ?? []) : isDeepStrictEqual3(current[key], key === "nativeTools" && body[key] === null ? void 0 : body[key]);
+}
 function updatedDefinition(current, patch, expected) {
   if (current.revision !== expected) throw new CliError("Definition revision changed. Review the current definition before saving.", {
     code: "conflict",
@@ -6884,7 +6889,7 @@ async function prepareDefinition(ctx) {
   workspaceChange(patch);
   const body = current ? updatedDefinition(current, patch, expected) : newDefinition(id, patch);
   const validation = await validateCandidate(ctx, id, expected, body);
-  const changedFields = current ? definitionFields.filter((key) => !isDeepStrictEqual3(current[key], key === "nativeTools" && body[key] === null ? void 0 : body[key])) : [];
+  const changedFields = current ? definitionFields.filter((key) => !sameDefinitionField(key, current, body)) : [];
   if (current?.workspaceUnavailable && !changedFields.includes("workspaceId")) changedFields.push("workspaceId");
   const context = {
     applicationId: app3,
@@ -7088,6 +7093,19 @@ async function agentCommands(ctx) {
   }
   if (action === "mcp") {
     const body2 = sub === "list" ? {} : await objectInput(args);
+    if (args.has("agent-id")) {
+      const agentId = identifier(args.required("agent-id"), "Agent ID");
+      const app3 = applicationId(runtimeConnection(ctx).profile);
+      const call3 = () => runtimeValue(
+        ctx,
+        "POST",
+        "/v1/dsh/workbench-mcp",
+        { ...body2, agentId, action: sub },
+        app3 ? { "X-XRain-Application-Id": app3 } : {}
+      );
+      reporter.print(sub === "authorization" ? await call3() : await writeOnce(call3, "Check the authorization status before retrying.", { operation: spec.path }));
+      return 0;
+    }
     const call2 = () => runtimeValue(ctx, "POST", definitions + "/tools/mcp", { ...body2, action: sub });
     reporter.print(["list", "authorization"].includes(sub) ? await call2() : await writeOnce(call2, "Check agent mcp list before retrying the operation.", { operation: spec.path }));
     return 0;
