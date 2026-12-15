@@ -5114,8 +5114,8 @@ command("agent config update", [...runtime, "agent-id", "expected-revision", "va
 command("agent definition create", [...runtime, "agent-id", "name", "values", "values-json", "file", "workspace-path", "preset"], [], "Create a disabled definition. --workspace-path and --preset select an existing Runtime directory.");
 command("agent definition update", [...runtime, "agent-id", "expected-revision", "values", "values-json", "file", "workspace-path", "preset"], [slot("agent-id")], "Apply a JSON patch or select an existing directory using an explicitly observed revision.");
 for (const action of ["enable", "disable"]) command(`agent definition ${action}`, [...runtime, "agent-id", "expected-revision"], [slot("agent-id")], "Change enabled state using an explicitly observed revision; preserve other settings.");
-for (const operation of ["authorize", "authorization"])
-  command("agent mcp " + operation, [...runtime, "agent-id", "application-id", "personal", "file", "values-json"], [], "Supply {id, revision}. Use --agent-id for your own connection from agent directory.");
+for (const operation of ["authorize", "authorization", "cancel", "signout"])
+  command("agent mcp " + operation, [...runtime, "agent-id", "application-id", "personal", "file", "values-json"], [], "Supply {id, revision} and include attemptId for cancel. Use --agent-id for your own connection from agent directory.");
 command("agent mcp list", runtime, [], "List MCP services, revisions and discovered tools without connection secrets.");
 for (const operation of ["save", "enable", "disable", "delete", "probe", "restart"])
   command("agent mcp " + operation, [...runtime, "file", "values-json"], [], "Supply {id, revision} in a JSON file. Save requires config and omits revision for a new service.");

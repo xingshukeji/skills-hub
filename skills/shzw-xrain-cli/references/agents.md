@@ -146,9 +146,9 @@ agent workspace register --values-json <工作区登记.json>
 
 ### MCP 服务与工具授权
 
-个人连接先用 `agent directory` 查看有使用权的智能体及其 `mcpAccounts`。将所选服务的 `id`、`revision` 放入 JSON，运行 `agent mcp authorize --agent-id <智能体ID> --file <文件>`，使用返回的授权链接登录。若仍在准备或需查看结果，用相同参数运行 `agent mcp authorization`，可在文件中附上本次 `attemptId`。应用内操作始终携带同一个 `--application-id`。个人授权只绑定当前用户，不授予服务管理权限。
+个人连接先用 `agent directory` 查看有使用权的智能体及其 `mcpAccounts`。将所选服务的 `id`、`revision` 放入 JSON，运行 `agent mcp authorize --agent-id <智能体ID> --file <文件>`，使用返回的授权链接登录。若仍在准备或需查看结果，用相同参数运行 `agent mcp authorization`，可在文件中附上本次 `attemptId`。应用内操作始终携带同一个 `--application-id`。个人授权只绑定当前用户，不授予服务管理权限。状态中的 `phase` 表示本次操作进度，`authorized` 表示本人有可用的本地授权记录。用 `agent mcp cancel` 携带本次 `attemptId` 取消正在进行的操作。用 `agent mcp signout` 断开本人在本租户对该服务的授权，所有使用该服务的智能体都会受到影响。两条命令沿用相同的智能体、应用和文件参数。
 
-先用 `agent mcp list` 读取服务和版本。管理员用 `agent mcp save --file` 提交形如 `{"id":"erp","config":{"url":"http://localhost:3000/mcp"}}` 的文件。本地进程使用 `command` 和 `args`。仅配置可信程序。修改时提供原 `revision` 和完整连接配置。凭据只放在受保护的连接文件中，不进入定义。
+先用 `agent mcp list` 读取服务和版本。管理员用 `agent mcp save --file` 提交形如 `{"id":"erp","config":{"url":"http://localhost:3000/mcp"}}` 的文件。内部服务用 `{"id":"erp","config":{"transport":"workforce","serviceId":"erp"}}` 选择宿主已提供的服务，沿用当前登录用户与应用权限，不填写地址、凭据或 OAuth。第三方服务按需授权。本地进程使用 `command` 和 `args`。仅配置可信程序。替换连接前先从所有定义解除引用，替换后重新测试并选用工具。修改时提供原 `revision` 和完整连接配置。凭据只放在受保护的连接文件中，不进入定义。
 
 对已有服务使用 `agent mcp probe|enable|disable|restart|delete|authorize|authorization --file`，文件包含 `id`、当前 `revision`。OAuth 服务先授权，再读取授权状态和测试连接。使用 `agent tool set` 在智能体当前版本上提交 `{"mcpServers":[{"serverId":"erp","tools":["mcp__erp__lookup"],"resources":false}]}`。工具名取自探测结果。省略清单保留原选择，空数组清除授权。用 `agent tool show` 核对回读。
 
