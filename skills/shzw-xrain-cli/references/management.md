@@ -86,7 +86,7 @@ security api-debug --request-json <调试.json>
 security audit --query-json <审计筛选.json>
 ```
 
-签发请求为 `{"subjectUserId":"<已有主体ID>","expiresAtUtc":"<UTC时间>"}`。只使用已核验的受管主体，不因签发 Token 另建身份。凭据必须写入明确的新文件；Windows 使用当前用户 DPAPI，其他系统使用 0600 文件，不打印 Token。通过 `--token-file <文件>` 或 `XRAIN_TOKEN_FILE` 供支持的 API 命令使用；文件绑定原服务器、租户和作用域，不能在另一目标发送。会话管理继续使用 `--auth session`，不接受显式 Token 文件覆盖。
+定期签发使用 `{"subjectUserId":"<已有主体ID>","expiresAtUtc":"<UTC时间>"}`。永久签发使用 `{"subjectUserId":"<已有租户管理员ID>","neverExpires":true}`，须由目标租户管理员登录后在支持永久签发的 XRain 实例执行。回执的 `expiresAtUtc` 为 `null`。凭据写入指定的新文件。Windows 使用当前用户 DPAPI，其他系统使用 0600 文件，CLI 不打印 Token。通过 `--token-file <文件>` 或 `XRAIN_TOKEN_FILE` 供支持的 API 命令使用，文件绑定原服务器、租户和作用域。管理接口使用 `--auth session`。终止永久凭据时显式撤销。
 
 签发后保存失败会返回 `credential_save_failed`；原 Token 可能已经签发，先查原列表并恢复已有凭据，不重复签发。旧文件始终保留。该文件不是浏览器登录会话，也不扩大 API 准入。
 

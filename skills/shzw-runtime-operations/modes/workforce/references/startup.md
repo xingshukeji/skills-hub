@@ -4,9 +4,11 @@
 
 Workforce 根入口是 `npm start` → `scripts/start-development.mjs`；dev、preview、serve、debug、start:development、start:local、start:ui 转交同一入口。开发宿主要求 Node.js 24，Windows 可用 Start.cmd。
 
-启动参数由目标项目的 `scripts/development-configuration.mjs` 解释。当前 Workforce 使用 `config/development.json` 提供公共配置，`config/development.local.json` 提供可选本机覆盖；显式配置路径替代默认本机覆盖，进程环境变量优先。`connectionScript` 仅在实例确需连接器时配置，支持接收 `start` 参数的 Node.js 或 Python 脚本。默认共享测试地址无需连接器或本机代理。
+启动参数由目标项目的 `scripts/development-configuration.mjs` 解释。当前 Workforce 使用 `config/development.json` 提供内网 anbang 默认目标，`config/development.local.json` 提供可选本机覆盖；当前任务配置的 `profile`、`XRAIN_DEVELOPMENT_PROFILE`、XRain CLI 当前 profile 依次选择目标。入口在依赖准备前校验平台、认证客户端、租户和应用映射，其他目标直接拒绝。具体参数、目标身份与故障恢复以 Workforce `RUN-0011` 为准；不要从过期活动记录恢复环境值。`connectionScript` 仅在实例确需连接器时配置，支持接收 `start` 参数的 Node.js 或 Python 脚本。内网默认地址无需连接器或本机代理。
 
-应用、Runtime、定义、会话与工作区在本机；共享平台、认证及模型按配置连接。参数缺失时恢复原接入配置，不创建新身份或清空状态。
+环境目标或默认值发生变化时，沿实际责任项目核对所有当前可执行入口：共享与本机配置、启动和辅助脚本、错误提示、Runbook、开发者启动指南，以及直接依赖该目标的相邻业务仓库说明。区分拒绝错误目标的测试夹具和带日期的历史证据；只修当前会指导执行的配置、代码和文档，不把旧环境事实继续当成可选启动路线。配置或脚本改动后核对正在运行实例的启动时间与来源；正常停止旧实例后，重新启动并检查实际加载的源码、平台、租户和应用，不能用修改后的文件内容代替进程已消费的证据。
+
+应用、Runtime、定义、会话与工作区在本机；平台与认证使用通过校验的内网 anbang 目标，模型按获准的应用配置连接。参数缺失时恢复原内网接入配置，不创建新身份或清空状态。
 
 新电脑先核对目标项目和相邻 Local checkout、Node.js 24 与 npm；发行包按目标 Runbook 的锁文件安装，公共源码联调使用该 Runbook 的源码准备入口。普通启动用根 `npm start`，不要复制另一台电脑的绝对路径、Runtime 状态或凭据；仅在目标确有差异时建立本机覆盖。分别核对入口输出的应用目录、包版本和摘要、实际监听地址，以及所连平台和租户。`ready` 只证明宿主就绪，不证明定义、资格或业务操作可用。
 
@@ -20,12 +22,12 @@ node "<模式目录>/scripts/inspect-launch.mjs" "<项目根>" ["<已有配置�
 
 检查器调用目标项目的 `developmentConfiguration` 导出，复用正常启动的字段、默认值和覆盖顺序。它检查已解析的路径及 package.json 启动别名，不执行启动脚本，不读取业务应用配置正文，不输出环境变量值。`readyToInvoke` 只表示入口文件存在、别名一致及已配置连接器的脚本类型受支持；不表示 Node 版本、连接器系统兼容、应用配置语义、服务健康或业务验收已通过。检查器是显式排障工具；启动程序不调用它，也不读取本说明。
 
-运行 `npm start -- --check` 先调用应用自身的配置检查，再检查当前配置的共享平台健康与认证发现；该命令会调用已配置连接器，不启动宿主，检查通过仍需验证原业务动作。用 `npm start -- <配置 JSON 路径>` 启动显式配置。默认启动入口、检查合同与实例参数以目标项目当前 Runbook 为准。
+运行 `npm start -- --check` 先调用应用自身的配置检查，再检查当前配置的内网平台健康与认证发现；该命令会调用已配置连接器，不启动宿主，检查通过仍需验证原业务动作。用 `npm start -- <配置 JSON 路径>` 启动显式配置。默认启动入口、检查合同与实例参数以目标项目当前 Runbook 为准。
 
 | 失败处 | 检查 |
 | --- | --- |
 | 配置 | 原配置路径、必需字段及进程环境覆盖；空字符串会覆盖文件值 |
-| 连接 | 已配置连接器、实际共享服务地址及远端健康；本地监听不证明远端可达 |
+| 连接 | 已配置连接器、实际内网服务地址及远端健康；本地监听不证明远端可达 |
 | 宿主 | 原终端、应用配置与 `/health/ready` 的 `status:ready` |
 | 宿主就绪仍失败 | 原用户登录、业务请求或模型调用；转对应排障 |
 
