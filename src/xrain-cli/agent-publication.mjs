@@ -122,8 +122,8 @@ export async function publishAgent(ctx) {
     if (args.has('enable') && !saved.enabled) saved = await saveDefinition(ctx, id, { agentId: id, revision: saved.revision, enabled: true }, true);
     stage = 'verification';
     const actual = await definition(ctx, id), status = await runtimeValue(ctx, 'POST', root + '/workspace-publication/status', { agentId: id, path });
-    const fields = ['name', 'instructions', 'provider', 'model', 'allowedModels', 'reasoningEffort', 'agentPreset', 'nativeTools', 'nativeToolsEnabled', 'assistantTools', 'disabledAssistantTools', 'inheritDefaultAssistantTools', 'suggestedQuestions', 'followUpQuestionsEnabled', 'businessActions', 'uiPlugins'];
-    const definitionMatches = fields.every(key => isDeepStrictEqual(actual[key], key === 'nativeTools' && body[key] === null ? undefined : body[key]));
+    const fields = ['name', 'instructions', 'provider', 'model', 'allowedModels', 'reasoningEffort', 'agentPreset', 'mcpServers', 'nativeTools', 'nativeToolsEnabled', 'assistantTools', 'disabledAssistantTools', 'inheritDefaultAssistantTools', 'suggestedQuestions', 'followUpQuestionsEnabled', 'businessActions', 'uiPlugins'];
+    const definitionMatches = fields.every(key => key === 'mcpServers' ? isDeepStrictEqual(actual[key] ?? [], body[key] ?? []) : isDeepStrictEqual(actual[key], key === 'nativeTools' && body[key] === null ? undefined : body[key]));
     const directoryMatches = registered ? actual.workspaceId === space.id : actual.workspaceDirect === true && actual.workspacePath === workspace.path;
     if (actual.revision !== saved.revision || actual.enabled !== saved.enabled || !definitionMatches || !directoryMatches || actual.workspaceUnavailable ||
         status.agentId !== id || status.path !== workspace.path || status.digest !== snapshot.digest || !Array.isArray(status.files) || status.files.length !== snapshot.files.length || status.files.some(item => item.status !== 'intact') ||
@@ -155,9 +155,10 @@ export async function showAgentTools(ctx) {
   const results = await Promise.allSettled([
     catalog('native', { ...(current.workspaceDirect ? { workspacePath: current.workspacePath } : { workspaceId: current.workspaceId }), agentPreset: current.agentPreset }),
     catalog('business', {}),
+    ...(current.mcpServers?.length ? [catalog('mcp', { action: 'list' })] : []),
   ]);
   const available = {}, catalogErrors = {};
-  for (const [index, kind] of ['native', 'business'].entries()) {
+  for (const [index, kind] of ['native', 'business', 'mcp'].slice(0, results.length).entries()) {
     const result = results[index];
     if (result.status === 'fulfilled') available[kind] = result.value;
     else {
@@ -166,16 +167,16 @@ export async function showAgentTools(ctx) {
         ...(error.httpStatus ? { httpStatus: error.httpStatus } : {}), ...(error.serverCode ? { serverCode: error.serverCode } : {}) };
     }
   }
-  ctx.reporter.print({ agentId: id, revision: current.revision, nativeTools: current.nativeTools ?? [], assistantTools: current.assistantTools ?? [],
+  ctx.reporter.print({ agentId: id, revision: current.revision, ...(current.mcpServers?.length ? { mcpServers: current.mcpServers } : {}), nativeTools: current.nativeTools ?? [], assistantTools: current.assistantTools ?? [],
     nativeSelection: 'explicit', complete: !Object.keys(catalogErrors).length, available,
     ...(Object.keys(catalogErrors).length ? { catalogErrors } : {}) }); return 0;
 }
 export async function setAgentTools(ctx) {
   const { args, reporter } = ctx, id = identifier(args.required('agent-id'), 'Agent ID');
   const patch = await jsonInput(args, 'values', true, { limit: Infinity, stdin: ctx.stdin, utf8: true });
-  if (!isObject(patch) || !Object.keys(patch).length || Object.keys(patch).some(key => !['nativeTools', 'assistantTools'].includes(key))) failure('Supply explicit nativeTools and/or assistantTools arrays only.');
+  if (!isObject(patch) || !Object.keys(patch).length || Object.keys(patch).some(key => !['nativeTools', 'assistantTools', 'mcpServers'].includes(key))) failure('Supply explicit nativeTools, assistantTools or mcpServers arrays only.');
   if (Object.values(patch).some(value => !Array.isArray(value))) failure('Tool selections must be explicit arrays.');
   const current = await definition(ctx, id), body = updatedDefinition(current, patch, args.integer('expected-revision'));
   const saved = await saveDefinition(ctx, id, body);
-  reporter.print({ agentId: id, revision: saved.revision, nativeTools: saved.nativeTools ?? [], assistantTools: saved.assistantTools ?? [] }); return 0;
+  reporter.print({ agentId: id, revision: saved.revision, ...(saved.mcpServers?.length ? { mcpServers: saved.mcpServers } : {}), nativeTools: saved.nativeTools ?? [], assistantTools: saved.assistantTools ?? [] }); return 0;
 }

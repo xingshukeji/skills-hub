@@ -18,7 +18,7 @@ export { writeOnce } from './http.mjs';
 const definitions = '/v1/dsh/agent-definitions';
 const platformAgents = '/api/xrain/v1/agents';
 const definitionFields = ['name', 'enabled', 'instructions', 'provider', 'model', 'allowedModels', 'reasoningEffort', 'agentPreset',
-  'workspaceId', 'nativeTools', 'suggestedQuestions', 'followUpQuestionsEnabled', 'businessActions', 'uiPlugins', 'assistantTools'];
+  'workspaceId', 'mcpServers', 'nativeTools', 'suggestedQuestions', 'followUpQuestionsEnabled', 'businessActions', 'uiPlugins', 'assistantTools'];
 const inputFields = new Set([...definitionFields, 'workspaceChange']);
 
 const runtimeConnections = new WeakMap();
@@ -333,6 +333,13 @@ export async function agentCommands(ctx) {
     const appId = applicationId(runtimeConnection(ctx).profile);
     const headers = appId ? { 'X-XRain-Application-Id': appId } : {};
     reporter.print(await runtimeValue(ctx, 'GET', `/v1/dsh/workbench-agents?mine=${args.has('mine')}`, undefined, headers)); return 0;
+  }
+  if (action === 'mcp') {
+    const body = sub === 'list' ? {} : await objectInput(args);
+    const call = () => runtimeValue(ctx, 'POST', definitions + '/tools/mcp', { ...body, action: sub });
+    reporter.print(['list', 'authorization'].includes(sub) ? await call() :
+      await writeOnce(call, 'Check agent mcp list before retrying the operation.', { operation: spec.path }));
+    return 0;
   }
   if (action === 'tool') {
     if (sub === 'show') return showAgentTools(ctx);

@@ -15,7 +15,6 @@ Runtime 持有智能体定义、工作区和工具配置；XRain 持有个人订
 先读可用选项和当前定义，按实际管理权限配置；再按用户要求分别配置个人订阅或应用选用。工具配置不会赋予业务数据权限，工作区属于 Runtime 所在机器。
 
 ## 查询和定义
-
 ```text
 agent definition options
 agent definition employee-options
@@ -39,7 +38,6 @@ agent use <agentId> [--application-id <应用ID> | --personal]
 ## 发起和继续对话
 
 `agent chat` 使用 Runtime 的真实会话、所选定义及当前主体权限；工具可能读取或修改实际资料。按明确授权发送输入，验证时可使用不涉及业务写入的合成问题。应用入口使用 profile 配置的应用或显式 `--application-id`；已配置应用时可用 `--personal` 选择个人入口并遵循本人订阅规则。续聊、等待和回答待处理事项时使用原会话相同的 Runtime 和应用上下文。命令结果提供实际 Runtime 与 applicationId；切换 profile 后由使用者选回原目标或显式指定，不按名称猜测。
-
 ```text
 agent chat start <agentId> --message-file <输入.txt> [--session-receipt <新回执文件>]
 agent chat send <sessionId> --message-file <输入.txt>
@@ -63,7 +61,6 @@ agent chat respond <actionRef> --values-json <回答.json>
 ## 定义创建与修改
 
 项目交付的完整版本 1 文件优先使用 `prepare` 动态生成本机请求。它从平台当前应用选用读取稳定 ID，从 Runtime 读取已有修订，并把文件的逻辑工作区引用解析为该 Runtime 配置中的实际目录；成员不用填写 ID、版本或本机路径。应用上下文优先使用所选连接，未配置时使用 Runtime 声明的应用。平台没有唯一默认或唯一选用时保留原状态，由应用所有者处理既有选用，不猜测或创建另一身份。
-
 ```text
 agent definition prepare --file <项目定义文件> --check
 agent definition prepare --file <项目定义文件> --enable
@@ -73,7 +70,6 @@ agent definition prepare --file <项目定义文件> --update
 `--check` 显示解析结果、字段差异及完整校验结果，不保存；首次开通的 `--enable` 在完整校验后创建并启用。重复执行内容不变时保持原版本。已有定义与项目源码不同时，使用 `--update` 明确应用共享内容；该命令自动读取并条件提交当前版本，发生并发冲突不重试。它保留历史会话和文件，不改平台选用、人员权限或订阅，也不代替工作区文件的既有交付步骤。创建成功但启用失败时保留创建版本和具体错误；结果未知先回读解析出的原 ID，不再次新建。
 
 需要手动控制任意 ID 或目录时，完整版本 1 交换文件使用 `import`，不是 `update` 补丁。先按项目入口准备配套 Runtime 和实际工作区；文件中的登记 ID 不证明另一台机器有同一路径。用已观察的版本更新已有定义；目标 ID 确认缺失时可直接原子创建该 ID：
-
 ```text
 agent definition import --file <交换文件> --agent-id <实际ID> --create --workspace-path <目标已有目录> --preset <实际工作方式> --check
 agent definition import --file <交换文件> --agent-id <实际ID> --create --workspace-path <目标已有目录> --preset <实际工作方式>
@@ -94,7 +90,6 @@ agent definition import --file <交换文件> --agent-id <实际ID> --create --w
   "nativeTools": []
 }
 ```
-
 ```text
 agent definition create --agent-id <明确的ID> --name <名称> --values-json <定义.json>
 agent definition update <agentId> --expected-revision <读到的版本> --values-json <修改.json>
@@ -107,7 +102,6 @@ agent definition disable <agentId> --expected-revision <读到的版本>
 如果写入返回 `outcome_unknown`，用同一 Runtime 和 agentId `show`，对照修改及版本，再决定是否重试。不要仅凭名称新建，也不要自动重放。新建本身不运行模型。
 
 ## 侧栏配置
-
 ```text
 agent sidebar catalog --workforce <Workforce地址>
 agent sidebar show <agentId>
@@ -126,7 +120,6 @@ agent sidebar remove <agentId> --entry-id <配置项ID> --expected-revision <版
 临时文本使用 `agent ephemeral generate <agentId> --message-file <UTF-8文件>`，不建立 Session、工具或历史。默认沿本次调用与 Runtime、模型生命周期等待；显式 --timeout 仍限制本次等待，中断或未知回执不自动再生成。
 
 ## 定义文件交换
-
 ```text
 agent definition export <agentId> --out <新文件.json>
 agent definition import --file <定义文件.json>
@@ -140,7 +133,6 @@ agent definition import --file <定义文件.json> --agent-id <已有ID> --expec
 直接目录在保存时由 Runtime 核验。登记目录只有 ID、路径及工作方式在目标环境匹配时重新绑定，否则保留目标目录并报告警告。文件未提供目录且目标已启用时保留原目录；停用目标可以清除目录。文件中的 `nativeTools: null` 按当前接口恢复工具继承。格式或保存校验失败不覆盖原定义，结果未知仍按原 ID 回读。
 
 ## 工作区与工具
-
 ```text
 agent tool native --workspace-id <工作区ID> --preset <工作方式>
 agent tool native --workspace-path <已有目录> --preset <工作方式>
@@ -152,8 +144,13 @@ agent workspace register --values-json <工作区登记.json>
 
 目录查询 JSON 为 `{"path":"<Runtime机器上的目录>"}`；创建为 `{"parent":"<已有父目录>","name":"<目录名>"}`；登记为 `{"path":"<已有目录>","name":"<显示名称>","agentPresets":["<可用工作方式>"]}`。目录和工作区写入需要用户明确要求及对应管理权；结果未知先检查原位置和登记，避免重复创建。
 
-## 个人订阅与审批
+### MCP 服务与工具授权
 
+先用 `agent mcp list` 读取服务和版本。管理员用 `agent mcp save --file` 提交形如 `{"id":"erp","config":{"url":"http://localhost:3000/mcp"}}` 的文件。本地进程使用 `command` 和 `args`。仅配置可信程序。修改时提供原 `revision` 和完整连接配置。凭据只放在受保护的连接文件中，不进入定义。
+
+对已有服务使用 `agent mcp probe|enable|disable|restart|delete|authorize|authorization --file`，文件包含 `id`、当前 `revision`。OAuth 服务先授权，再读取授权状态和测试连接。使用 `agent tool set` 在智能体当前版本上提交 `{"mcpServers":[{"serverId":"erp","tools":["mcp__erp__lookup"],"resources":false}]}`。工具名取自探测结果。省略清单保留原选择，空数组清除授权。用 `agent tool show` 核对回读。
+
+## 个人订阅与审批
 ```text
 agent policy list
 agent policy set <agentId> --visibility public
@@ -169,7 +166,6 @@ agent subscription decide <申请ID> --decision revoked
 订阅以当前登录人为主体；私有申请可能返回 pending，不能当成已批准。审批需要对应权限和明确操作；取消只影响个人订阅，保留历史和应用选用。结果未知先查询资格或申请，不重复提交。
 
 ## 应用选用
-
 ```text
 agent application list
 agent application show <应用ID>

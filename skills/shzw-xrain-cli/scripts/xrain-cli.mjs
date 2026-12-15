@@ -5114,10 +5114,13 @@ command("agent config update", [...runtime, "agent-id", "expected-revision", "va
 command("agent definition create", [...runtime, "agent-id", "name", "values", "values-json", "file", "workspace-path", "preset"], [], "Create a disabled definition. --workspace-path and --preset select an existing Runtime directory.");
 command("agent definition update", [...runtime, "agent-id", "expected-revision", "values", "values-json", "file", "workspace-path", "preset"], [slot("agent-id")], "Apply a JSON patch or select an existing directory using an explicitly observed revision.");
 for (const action of ["enable", "disable"]) command(`agent definition ${action}`, [...runtime, "agent-id", "expected-revision"], [slot("agent-id")], "Change enabled state using an explicitly observed revision; preserve other settings.");
+command("agent mcp list", runtime, [], "List MCP services, revisions and discovered tools without connection secrets.");
+for (const operation of ["save", "enable", "disable", "delete", "probe", "restart", "authorize", "authorization"])
+  command("agent mcp " + operation, [...runtime, "file", "values-json"], [], "Supply {id, revision} in a JSON file. Save requires config and omits revision for a new service.");
 command("agent tool native", [...runtime, "workspace-id", "workspace-path", "preset"], [], "Read native tools for an existing directory or registered workspace and its preset.");
 command("agent tool business", runtime, [], "Read the business tools available in the current Runtime context.");
 command("agent tool show", [...runtime, "agent-id"], [slot("agent-id")], "Read configured tools, inheritance and available native/business catalogs for an agent.");
-command("agent tool set", [...runtime, "agent-id", "expected-revision", "values", "values-json", "file"], [slot("agent-id")], "Save explicit nativeTools and/or assistantTools arrays at an observed revision; newly discovered tools are never automatically selected.");
+command("agent tool set", [...runtime, "agent-id", "expected-revision", "values", "values-json", "file"], [slot("agent-id")], "Save explicit nativeTools, assistantTools or mcpServers arrays at an observed revision; newly discovered tools are never automatically selected.");
 command("agent workspace status", [...runtime, "agent-id", "workspace-path"], [slot("agent-id")], "Inspect a delivered workspace inventory and detect missing or modified files without writing.");
 for (const action of ["browse", "create", "register"]) command(
   `agent workspace ${action}`,
@@ -5659,6 +5662,7 @@ function exportDefinition(value, workspaces) {
     agentPreset: value.agentPreset,
     workspace,
     followUpQuestionsEnabled: value.followUpQuestionsEnabled !== false,
+    ...value.mcpServers?.length ? { mcpServers: value.mcpServers } : {},
     nativeTools: value.nativeToolsEnabled === false ? [] : value.nativeTools ?? [],
     assistantTools: value.assistantTools ?? [],
     suggestedQuestions: value.suggestedQuestions ?? null,
@@ -5669,9 +5673,10 @@ function exportDefinition(value, workspaces) {
 function readDefinitionFile(value) {
   if (!object(value) || value.format !== "xrain-workforce-agent-definition" || value.version !== 1 || Object.keys(value).some((key) => !["format", "version", "definition"].includes(key)) || !object(value.definition)) throw Error("invalid");
   const v = value.definition, keys = ["name", "enabled", "instructions", "provider", "model", "reasoningEffort", "agentPreset", "workspace", "nativeTools", "assistantTools", "suggestedQuestions", "businessActions", "uiPlugins"];
+  if (v.mcpServers !== void 0 && (!Array.isArray(v.mcpServers) || !v.mcpServers.every((row) => object(row) && Object.keys(row).every((key) => ["serverId", "tools", "resources"].includes(key)) && typeof row.serverId === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(row.serverId) && typeof row.resources === "boolean" && strings(row.tools) && (row.resources || row.tools.length > 0) && new Set(row.tools).size === row.tools.length && row.tools.every((name) => /^[A-Za-z0-9_-]{1,64}$/.test(name))) || new Set(v.mcpServers.map((row) => row.serverId)).size !== v.mcpServers.length)) throw Error("invalid");
   if (v.allowedModels !== void 0 && (!Array.isArray(v.allowedModels) || v.allowedModels.some((item) => !object(item) || Object.keys(item).some((key) => !["provider", "model"].includes(key)) || !text(item.provider, 160) || !item.provider.trim() || !text(item.model, 240) || !item.model.trim()) || new Set(v.allowedModels.map((item) => JSON.stringify([item.provider, item.model]))).size !== v.allowedModels.length)) throw Error("invalid");
   if (v.followUpQuestionsEnabled !== void 0 && typeof v.followUpQuestionsEnabled !== "boolean") throw Error("invalid");
-  if (keys.some((key) => !(key in v)) || Object.keys(v).some((key) => ![...keys, "allowedModels", "disabledAssistantTools", "inheritDefaultAssistantTools", "nativeToolsEnabled", "followUpQuestionsEnabled"].includes(key)) || v.nativeToolsEnabled !== void 0 && typeof v.nativeToolsEnabled !== "boolean" || v.inheritDefaultAssistantTools !== void 0 && typeof v.inheritDefaultAssistantTools !== "boolean" || v.disabledAssistantTools !== void 0 && (!strings(v.disabledAssistantTools) || new Set(v.disabledAssistantTools).size !== v.disabledAssistantTools.length || !v.disabledAssistantTools.every((name) => /^service_[A-Za-z0-9_-]+$/.test(name))) || !text(v.name, 160) || typeof v.enabled !== "boolean" || !text(v.instructions, Infinity) || !text(v.provider, 160) || !text(v.model, 240) || !(v.reasoningEffort === null || text(v.reasoningEffort, 160)) || !text(v.agentPreset, 160) || !object(v.workspace) || !["none", "unavailable", "direct", "registered"].includes(String(v.workspace.kind)) || v.workspace.kind === "direct" && (!text(v.workspace.path, 4096) || !v.workspace.path) || v.workspace.kind === "registered" && (!text(v.workspace.id, 160) || !v.workspace.id || v.workspace.path !== void 0 && !text(v.workspace.path, 4096)) || !(v.nativeTools === null || strings(v.nativeTools)) || !Array.isArray(v.assistantTools) || !v.assistantTools.every(validTool) || !nullableArray(v.suggestedQuestions, validQuestion) || !nullableArray(v.businessActions, validAction) || !nullableArray(v.uiPlugins, validSidebar)) throw Error("invalid");
+  if (keys.some((key) => !(key in v)) || Object.keys(v).some((key) => ![...keys, "mcpServers", "allowedModels", "disabledAssistantTools", "inheritDefaultAssistantTools", "nativeToolsEnabled", "followUpQuestionsEnabled"].includes(key)) || v.nativeToolsEnabled !== void 0 && typeof v.nativeToolsEnabled !== "boolean" || v.inheritDefaultAssistantTools !== void 0 && typeof v.inheritDefaultAssistantTools !== "boolean" || v.disabledAssistantTools !== void 0 && (!strings(v.disabledAssistantTools) || new Set(v.disabledAssistantTools).size !== v.disabledAssistantTools.length || !v.disabledAssistantTools.every((name) => /^service_[A-Za-z0-9_-]+$/.test(name))) || !text(v.name, 160) || typeof v.enabled !== "boolean" || !text(v.instructions, Infinity) || !text(v.provider, 160) || !text(v.model, 240) || !(v.reasoningEffort === null || text(v.reasoningEffort, 160)) || !text(v.agentPreset, 160) || !object(v.workspace) || !["none", "unavailable", "direct", "registered"].includes(String(v.workspace.kind)) || v.workspace.kind === "direct" && (!text(v.workspace.path, 4096) || !v.workspace.path) || v.workspace.kind === "registered" && (!text(v.workspace.id, 160) || !v.workspace.id || v.workspace.path !== void 0 && !text(v.workspace.path, 4096)) || !(v.nativeTools === null || strings(v.nativeTools)) || !Array.isArray(v.assistantTools) || !v.assistantTools.every(validTool) || !nullableArray(v.suggestedQuestions, validQuestion) || !nullableArray(v.businessActions, validAction) || !nullableArray(v.uiPlugins, validSidebar)) throw Error("invalid");
   return value;
 }
 function sameWorkspacePath(left, right) {
@@ -5694,6 +5699,7 @@ function definitionFileChanges(file, draft, workspaces, canRestoreInheritance = 
     businessActions: v.businessActions ?? void 0,
     uiPlugins: v.uiPlugins ?? void 0
   };
+  if (v.mcpServers !== void 0) changes.mcpServers = v.mcpServers;
   if (v.nativeToolsEnabled === false) changes.nativeTools = [];
   else if (v.nativeTools !== null) changes.nativeTools = v.nativeTools;
   else warnings.push("旧文件没有明确工具清单，已保留当前选择；请逐项核对后保存。");
@@ -6519,8 +6525,8 @@ async function publishAgent(ctx) {
     if (args.has("enable") && !saved.enabled) saved = await saveDefinition(ctx, id, { agentId: id, revision: saved.revision, enabled: true }, true);
     stage = "verification";
     const actual = await definition2(ctx, id), status = await runtimeValue(ctx, "POST", root + "/workspace-publication/status", { agentId: id, path });
-    const fields2 = ["name", "instructions", "provider", "model", "allowedModels", "reasoningEffort", "agentPreset", "nativeTools", "nativeToolsEnabled", "assistantTools", "disabledAssistantTools", "inheritDefaultAssistantTools", "suggestedQuestions", "followUpQuestionsEnabled", "businessActions", "uiPlugins"];
-    const definitionMatches = fields2.every((key) => isDeepStrictEqual2(actual[key], key === "nativeTools" && body[key] === null ? void 0 : body[key]));
+    const fields2 = ["name", "instructions", "provider", "model", "allowedModels", "reasoningEffort", "agentPreset", "mcpServers", "nativeTools", "nativeToolsEnabled", "assistantTools", "disabledAssistantTools", "inheritDefaultAssistantTools", "suggestedQuestions", "followUpQuestionsEnabled", "businessActions", "uiPlugins"];
+    const definitionMatches = fields2.every((key) => key === "mcpServers" ? isDeepStrictEqual2(actual[key] ?? [], body[key] ?? []) : isDeepStrictEqual2(actual[key], key === "nativeTools" && body[key] === null ? void 0 : body[key]));
     const directoryMatches = registered ? actual.workspaceId === space.id : actual.workspaceDirect === true && actual.workspacePath === workspace.path;
     if (actual.revision !== saved.revision || actual.enabled !== saved.enabled || !definitionMatches || !directoryMatches || actual.workspaceUnavailable || status.agentId !== id || status.path !== workspace.path || status.digest !== snapshot.digest || !Array.isArray(status.files) || status.files.length !== snapshot.files.length || status.files.some((item) => item.status !== "intact") || !Array.isArray(status.directories) || status.directories.length !== snapshot.directories.length || status.directories.some((item) => item.status !== "intact"))
       failure("The published definition or workspace changed during verification.", "publication_changed");
@@ -6555,10 +6561,11 @@ async function showAgentTools(ctx) {
   };
   const results = await Promise.allSettled([
     catalog("native", { ...current.workspaceDirect ? { workspacePath: current.workspacePath } : { workspaceId: current.workspaceId }, agentPreset: current.agentPreset }),
-    catalog("business", {})
+    catalog("business", {}),
+    ...current.mcpServers?.length ? [catalog("mcp", { action: "list" })] : []
   ]);
   const available = {}, catalogErrors = {};
-  for (const [index, kind] of ["native", "business"].entries()) {
+  for (const [index, kind] of ["native", "business", "mcp"].slice(0, results.length).entries()) {
     const result = results[index];
     if (result.status === "fulfilled") available[kind] = result.value;
     else {
@@ -6574,6 +6581,7 @@ async function showAgentTools(ctx) {
   ctx.reporter.print({
     agentId: id,
     revision: current.revision,
+    ...current.mcpServers?.length ? { mcpServers: current.mcpServers } : {},
     nativeTools: current.nativeTools ?? [],
     assistantTools: current.assistantTools ?? [],
     nativeSelection: "explicit",
@@ -6586,11 +6594,11 @@ async function showAgentTools(ctx) {
 async function setAgentTools(ctx) {
   const { args, reporter } = ctx, id = identifier(args.required("agent-id"), "Agent ID");
   const patch = await jsonInput(args, "values", true, { limit: Infinity, stdin: ctx.stdin, utf8: true });
-  if (!isObject(patch) || !Object.keys(patch).length || Object.keys(patch).some((key) => !["nativeTools", "assistantTools"].includes(key))) failure("Supply explicit nativeTools and/or assistantTools arrays only.");
+  if (!isObject(patch) || !Object.keys(patch).length || Object.keys(patch).some((key) => !["nativeTools", "assistantTools", "mcpServers"].includes(key))) failure("Supply explicit nativeTools, assistantTools or mcpServers arrays only.");
   if (Object.values(patch).some((value) => !Array.isArray(value))) failure("Tool selections must be explicit arrays.");
   const current = await definition2(ctx, id), body = updatedDefinition(current, patch, args.integer("expected-revision"));
   const saved = await saveDefinition(ctx, id, body);
-  reporter.print({ agentId: id, revision: saved.revision, nativeTools: saved.nativeTools ?? [], assistantTools: saved.assistantTools ?? [] });
+  reporter.print({ agentId: id, revision: saved.revision, ...saved.mcpServers?.length ? { mcpServers: saved.mcpServers } : {}, nativeTools: saved.nativeTools ?? [], assistantTools: saved.assistantTools ?? [] });
   return 0;
 }
 
@@ -6671,6 +6679,7 @@ var definitionFields = [
   "reasoningEffort",
   "agentPreset",
   "workspaceId",
+  "mcpServers",
   "nativeTools",
   "suggestedQuestions",
   "followUpQuestionsEnabled",
@@ -7075,6 +7084,12 @@ async function agentCommands(ctx) {
     const appId2 = applicationId(runtimeConnection(ctx).profile);
     const headers = appId2 ? { "X-XRain-Application-Id": appId2 } : {};
     reporter.print(await runtimeValue(ctx, "GET", `/v1/dsh/workbench-agents?mine=${args.has("mine")}`, void 0, headers));
+    return 0;
+  }
+  if (action === "mcp") {
+    const body2 = sub === "list" ? {} : await objectInput(args);
+    const call2 = () => runtimeValue(ctx, "POST", definitions + "/tools/mcp", { ...body2, action: sub });
+    reporter.print(["list", "authorization"].includes(sub) ? await call2() : await writeOnce(call2, "Check agent mcp list before retrying the operation.", { operation: spec.path }));
     return 0;
   }
   if (action === "tool") {

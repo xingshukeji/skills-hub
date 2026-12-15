@@ -12,6 +12,15 @@ const output = result => JSON.parse(result.stdout);
 const inline = value => ['--values', JSON.stringify(value)];
 const empty = { aiUserId: '', name: 'Target', enabled: false, instructions: '', provider: '', model: '', agentPreset: '', workspaceId: null, nativeTools: [], assistantTools: [], allowedCallerUserIds: [] };
 
+test('MCP exchange preserves explicit bindings and leaves legacy files untouched', () => {
+  const mcpServers = [{ serverId: 'demo', tools: ['mcp__demo__lookup'], resources: true }];
+  const old = exportDefinition(empty, []);
+  assert.equal(Object.hasOwn(old.definition, 'mcpServers'), false);
+  const file = exportDefinition({ ...empty, mcpServers }, []);
+  assert.deepEqual(definitionFileChanges(readDefinitionFile(file), empty, []).changes.mcpServers, mcpServers);
+  assert.throws(() => readDefinitionFile({ ...file, definition: { ...file.definition, mcpServers: [{ ...mcpServers[0], env: {} }] } }));
+});
+
 test('follow-up suggestions default on and preserve an explicit off value through CLI edits and exchange files', async t => {
   for (const enabled of [undefined, true, false]) {
     const file = exportDefinition({ ...empty, followUpQuestionsEnabled: enabled, suggestedQuestions: ['开始核对'] }, []);

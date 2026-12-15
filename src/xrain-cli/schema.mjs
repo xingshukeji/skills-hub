@@ -89,10 +89,13 @@ command('agent config update', [...runtime, 'agent-id', 'expected-revision', 'va
 command('agent definition create', [...runtime, 'agent-id', 'name', 'values', 'values-json', 'file', 'workspace-path', 'preset'], [], 'Create a disabled definition. --workspace-path and --preset select an existing Runtime directory.');
 command('agent definition update', [...runtime, 'agent-id', 'expected-revision', 'values', 'values-json', 'file', 'workspace-path', 'preset'], [slot('agent-id')], 'Apply a JSON patch or select an existing directory using an explicitly observed revision.');
 for (const action of ['enable', 'disable']) command(`agent definition ${action}`, [...runtime, 'agent-id', 'expected-revision'], [slot('agent-id')], 'Change enabled state using an explicitly observed revision; preserve other settings.');
+command('agent mcp list', runtime, [], 'List MCP services, revisions and discovered tools without connection secrets.');
+for (const operation of ['save', 'enable', 'disable', 'delete', 'probe', 'restart', 'authorize', 'authorization'])
+  command('agent mcp ' + operation, [...runtime, 'file', 'values-json'], [], 'Supply {id, revision} in a JSON file. Save requires config and omits revision for a new service.');
 command('agent tool native', [...runtime, 'workspace-id', 'workspace-path', 'preset'], [], 'Read native tools for an existing directory or registered workspace and its preset.');
 command('agent tool business', runtime, [], 'Read the business tools available in the current Runtime context.');
 command('agent tool show', [...runtime, 'agent-id'], [slot('agent-id')], 'Read configured tools, inheritance and available native/business catalogs for an agent.');
-command('agent tool set', [...runtime, 'agent-id', 'expected-revision', 'values', 'values-json', 'file'], [slot('agent-id')], 'Save explicit nativeTools and/or assistantTools arrays at an observed revision; newly discovered tools are never automatically selected.');
+command('agent tool set', [...runtime, 'agent-id', 'expected-revision', 'values', 'values-json', 'file'], [slot('agent-id')], 'Save explicit nativeTools, assistantTools or mcpServers arrays at an observed revision; newly discovered tools are never automatically selected.');
 command('agent workspace status', [...runtime, 'agent-id', 'workspace-path'], [slot('agent-id')], 'Inspect a delivered workspace inventory and detect missing or modified files without writing.');
 for (const action of ['browse', 'create', 'register']) command(`agent workspace ${action}`, [...runtime, 'values', 'values-json', 'file'], [],
   action === 'browse' ? 'Browse a Runtime-side directory from a JSON request.' : action === 'create' ? 'Create a directory on the Runtime host from a JSON request.' : 'Register an existing Runtime-side directory as a workspace from a JSON request.');

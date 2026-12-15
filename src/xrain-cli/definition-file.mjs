@@ -46,6 +46,7 @@ function exportDefinition(value, workspaces) {
     agentPreset: value.agentPreset,
     workspace,
     followUpQuestionsEnabled: value.followUpQuestionsEnabled !== false,
+    ...(value.mcpServers?.length ? { mcpServers: value.mcpServers } : {}),
     nativeTools: value.nativeToolsEnabled === false ? [] : value.nativeTools ?? [],
     assistantTools: value.assistantTools ?? [],
     suggestedQuestions: value.suggestedQuestions ?? null,
@@ -56,9 +57,13 @@ function exportDefinition(value, workspaces) {
 function readDefinitionFile(value) {
   if (!object(value) || value.format !== "xrain-workforce-agent-definition" || value.version !== 1 || Object.keys(value).some((key) => !["format", "version", "definition"].includes(key)) || !object(value.definition)) throw Error("invalid");
   const v = value.definition, keys = ["name", "enabled", "instructions", "provider", "model", "reasoningEffort", "agentPreset", "workspace", "nativeTools", "assistantTools", "suggestedQuestions", "businessActions", "uiPlugins"];
+  if (v.mcpServers !== undefined && (!Array.isArray(v.mcpServers) || !v.mcpServers.every(row => object(row) &&
+    Object.keys(row).every(key => ['serverId', 'tools', 'resources'].includes(key)) && typeof row.serverId === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(row.serverId) &&
+    typeof row.resources === 'boolean' && strings(row.tools) && (row.resources || row.tools.length > 0) && new Set(row.tools).size === row.tools.length &&
+    row.tools.every(name => /^[A-Za-z0-9_-]{1,64}$/.test(name))) || new Set(v.mcpServers.map(row => row.serverId)).size !== v.mcpServers.length)) throw Error('invalid');
   if (v.allowedModels !== undefined && (!Array.isArray(v.allowedModels) || v.allowedModels.some(item => !object(item) || Object.keys(item).some(key => !['provider', 'model'].includes(key)) || !text(item.provider, 160) || !item.provider.trim() || !text(item.model, 240) || !item.model.trim()) || new Set(v.allowedModels.map(item => JSON.stringify([item.provider, item.model]))).size !== v.allowedModels.length)) throw Error('invalid');
   if (v.followUpQuestionsEnabled !== undefined && typeof v.followUpQuestionsEnabled !== "boolean") throw Error("invalid");
-  if (keys.some(key => !(key in v)) || Object.keys(v).some((key) => ![...keys, 'allowedModels', 'disabledAssistantTools', 'inheritDefaultAssistantTools', 'nativeToolsEnabled', 'followUpQuestionsEnabled'].includes(key)) || v.nativeToolsEnabled !== undefined && typeof v.nativeToolsEnabled !== 'boolean' || v.inheritDefaultAssistantTools !== undefined && typeof v.inheritDefaultAssistantTools !== 'boolean' || v.disabledAssistantTools !== undefined && (!strings(v.disabledAssistantTools) || new Set(v.disabledAssistantTools).size !== v.disabledAssistantTools.length || !v.disabledAssistantTools.every(name => /^service_[A-Za-z0-9_-]+$/.test(name))) || !text(v.name, 160) || typeof v.enabled !== "boolean" || !text(v.instructions, Infinity) || !text(v.provider, 160) || !text(v.model, 240) || !(v.reasoningEffort === null || text(v.reasoningEffort, 160)) || !text(v.agentPreset, 160) || !object(v.workspace) || !["none", "unavailable", "direct", "registered"].includes(String(v.workspace.kind)) || v.workspace.kind === "direct" && (!text(v.workspace.path, 4096) || !v.workspace.path) || v.workspace.kind === "registered" && (!text(v.workspace.id, 160) || !v.workspace.id || v.workspace.path !== void 0 && !text(v.workspace.path, 4096)) || !(v.nativeTools === null || strings(v.nativeTools)) || !Array.isArray(v.assistantTools) || !v.assistantTools.every(validTool) || !nullableArray(v.suggestedQuestions, validQuestion) || !nullableArray(v.businessActions, validAction) || !nullableArray(v.uiPlugins, validSidebar)) throw Error("invalid");
+  if (keys.some(key => !(key in v)) || Object.keys(v).some((key) => ![...keys, 'mcpServers', 'allowedModels', 'disabledAssistantTools', 'inheritDefaultAssistantTools', 'nativeToolsEnabled', 'followUpQuestionsEnabled'].includes(key)) || v.nativeToolsEnabled !== undefined && typeof v.nativeToolsEnabled !== 'boolean' || v.inheritDefaultAssistantTools !== undefined && typeof v.inheritDefaultAssistantTools !== 'boolean' || v.disabledAssistantTools !== undefined && (!strings(v.disabledAssistantTools) || new Set(v.disabledAssistantTools).size !== v.disabledAssistantTools.length || !v.disabledAssistantTools.every(name => /^service_[A-Za-z0-9_-]+$/.test(name))) || !text(v.name, 160) || typeof v.enabled !== "boolean" || !text(v.instructions, Infinity) || !text(v.provider, 160) || !text(v.model, 240) || !(v.reasoningEffort === null || text(v.reasoningEffort, 160)) || !text(v.agentPreset, 160) || !object(v.workspace) || !["none", "unavailable", "direct", "registered"].includes(String(v.workspace.kind)) || v.workspace.kind === "direct" && (!text(v.workspace.path, 4096) || !v.workspace.path) || v.workspace.kind === "registered" && (!text(v.workspace.id, 160) || !v.workspace.id || v.workspace.path !== void 0 && !text(v.workspace.path, 4096)) || !(v.nativeTools === null || strings(v.nativeTools)) || !Array.isArray(v.assistantTools) || !v.assistantTools.every(validTool) || !nullableArray(v.suggestedQuestions, validQuestion) || !nullableArray(v.businessActions, validAction) || !nullableArray(v.uiPlugins, validSidebar)) throw Error("invalid");
   return value;
 }
 function sameWorkspacePath(left, right) {
@@ -80,6 +85,7 @@ function definitionFileChanges(file, draft, workspaces, canRestoreInheritance = 
     businessActions: v.businessActions ?? void 0,
     uiPlugins: v.uiPlugins ?? void 0
   };
+  if (v.mcpServers !== undefined) changes.mcpServers = v.mcpServers;
   if (v.nativeToolsEnabled === false) changes.nativeTools = [];
   else if (v.nativeTools !== null) changes.nativeTools = v.nativeTools;
   else warnings.push('旧文件没有明确工具清单，已保留当前选择；请逐项核对后保存。');
