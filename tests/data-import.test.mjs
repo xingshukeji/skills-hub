@@ -29,6 +29,20 @@ function job(status, overrides = {}) {
     toJSON() { return { disclosure: 'complete', job: { ...this, toJSON: undefined } }; } };
 }
 const output = result => JSON.parse(result.stdout);
+test('XLSX help describes file-bound blank policy, identity, deletion and preview without connecting', async t => {
+  const f = fixture(t);
+  for (const name of ['data import', 'data import template', 'data import check', 'data export-file']) {
+    const result = await f.run([...name.split(' '), '--help', '--json']);
+    assert.equal(result.code, 0, result.stdout);
+    const help = output(result).data;
+    for (const term of ['blankPolicy', 'preserve', 'clear', 'recordMaintenance', '缺列保留', '匹配值不能填 __CLEAR__',
+      '\\__CLEAR__', '__delete', '是/否、Yes/No、true/false、1/0', 'summary.clearedFields', 'references/records.md'])
+      assert.ok(help.includes(term), name + ' missing ' + term);
+  }
+  const show = await f.run(['data', 'import', 'show', '--help', '--json']);
+  assert.doesNotMatch(output(show).data, /__CLEAR__/);
+});
+
 const baseArgs = ['--entity', entity, '--application', 'app-demo', '--json'];
 
 test('restricted jobs retain their identifiers, accept stop requests and never invent a status', async t => {

@@ -5540,6 +5540,16 @@ function commandHelp(args) {
     lines.push("  " + spec.description);
     if (exact) lines.push("  Options: " + spec.options.map((name) => "--" + name).join(", "));
   }
+  if (["data import", "data import template", "data import check", "data export-file"].includes(prefix.join(" "))) lines.push(
+    "",
+    "XLSX 填写与回导 · 详细流程见 references/records.md",
+    "  模板或 roundTrip 导出 → 填写 → data import check → 核对 rows、issues 和 summary.clearedFields → confirm。",
+    "  可回导导出将空值留白。回导用 filePurpose=recordMaintenance，匹配字段与 blankPolicy 须和生成文件时一致。",
+    "  更新时缺列保留。空白默认保留原值（preserve），clear 会清空。单格填 __CLEAR__ 可主动清空，文字本身填 \\__CLEAR__。",
+    "  记录 ID 和匹配值不能填 __CLEAR__。按 ID 匹配时留空可新增，填入不存在的 ID 会报错。",
+    "  是非字段和 __delete 接受是/否、Yes/No、true/false、1/0。删除列填是才删除，留空或移除整行均不删除。",
+    "  非空旧值可能覆盖新值。确认前核对新增、更新、恢复、清空和删除。"
+  );
   if (exact?.path === "host tenant create") lines.push(
     "",
     '以 Host 管理员身份创建租户。tenant.json 至少填写名称，例如 {"name":"demo"}。',
