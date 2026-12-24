@@ -36,14 +36,64 @@ test('XLSX help describes file-bound blank policy, identity, deletion and previe
     assert.equal(result.code, 0, result.stdout);
     const help = output(result).data;
     for (const term of ['blankPolicy', 'preserve', 'clear', 'recordMaintenance', '缺列保留', '匹配值不能填 __CLEAR__',
-      '\\__CLEAR__', '__delete', '是/否、Yes/No、true/false、1/0', 'summary.clearedFields', 'references/records.md'])
+      '不能作为普通文字导入', '不要添加转义符', '__delete', '是/否、Yes/No、true/false、1/0', 'summary.clearedFields', 'references/records.md'])
       assert.ok(help.includes(term), name + ' missing ' + term);
+    assert.ok(!help.includes('\\__CLEAR__'));
   }
   const show = await f.run(['data', 'import', 'show', '--help', '--json']);
   assert.doesNotMatch(output(show).data, /__CLEAR__/);
 });
 
 const baseArgs = ['--entity', entity, '--application', 'app-demo', '--json'];
+
+test('import errors guide agents to the allowed next action without retrying a write', async t => {
+  const f = fixture(t);
+  let state = job('invalid', { problem: { code: 'import_workbook_cell_invalid' } });
+  const service = await mockServer(t, (hit, res) => {
+    if (hit.method === 'POST') return respond(res, { code: 'import_job_plan_changed' }, 409);
+    return respond(res, state);
+  });
+  f.profile(service.url);
+  const run = action => f.run(['data', 'import', action, ...baseArgs, '--job', jobId]);
+  const invalid = output(await run('wait')).error;
+  assert.equal(invalid.code, 'import_job_stopped');
+  assert.equal(invalid.details.job.problem.code, 'import_workbook_cell_invalid');
+  assert.match(invalid.hint, /data import issues.*标准模板.*data import check/);
+  state = job('paused', { pauseReason: 'import_job_plan_changed', canContinue: false,
+    progress: { ...job('ready').progress, committedOutputRows: 1, remainingOutputRows: 2 } });
+  const paused = output(await run('wait')).error;
+  assert.match(paused.hint, /已提交.*data import resume.*--plan-revision 2 --action recheck/);
+  assert.match(paused.hint, /--application "app-demo"/);
+  assert.doesNotMatch(paused.hint, /--action continue/);
+  assert.ok(paused.hint.endsWith(output(await run('show')).data.hint));
+  state = job('paused', { canRecheck: false, canContinue: false });
+  assert.doesNotMatch(output(await run('show')).data.hint, /data import resume/);
+  state = job('paused', { pauseReason: 'import_job_paused_by_user' });
+  assert.match(output(await run('show')).data.hint, /--action continue/);
+  state = job('expired', { canRecheck: true });
+  assert.match(output(await run('show')).data.hint, /--action recheck/);
+  const refused = output(await f.run(['data', 'import', 'confirm', ...baseArgs, '--job', jobId, '--plan-revision', '2'])).error;
+  assert.equal(refused.serverCode, 'import_job_plan_changed');
+  assert.match(refused.hint, /data import show.*planRevision.*canRecheck/);
+  assert.equal(service.hits.filter(hit => hit.method === 'POST').length, 1);
+});
+
+test('import read failures explain how to recover the view without changing the job', async t => {
+  const f = fixture(t);
+  let code = 'import_job_view_changed';
+  const service = await mockServer(t, (hit, res) => respond(res, { errorCode: code }, 409));
+  f.profile(service.url);
+  for (const [cause, instruction] of [['import_job_view_changed', /viewVersion.*cursor.*第一页/],
+    ['import_job_view_not_ready', /等待预检完成/], ['import_job_details_unavailable', /权限.*不要重复上传/]]) {
+    code = cause;
+    const result = await f.run(['data', 'import', 'issues', ...baseArgs, '--job', jobId, '--view-version', 'view-1']);
+    assert.equal(result.code, 1);
+    const error = output(result).error;
+    assert.equal(error.serverCode, code);
+    assert.match(error.hint, instruction);
+  }
+  assert.ok(service.hits.every(hit => hit.method === 'GET'));
+});
 
 test('restricted jobs retain their identifiers, accept stop requests and never invent a status', async t => {
   const f = fixture(t);

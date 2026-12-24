@@ -88,8 +88,27 @@ async function responseBytes(client, response, deadline) {
 async function requireResponse(client, response, deadline) {
   if (response.ok) return response;
   const bytes = await responseBytes(client, response, deadline);
-  throw responseError({ ok: false, status: response.status, headers: response.headers,
+  const error = responseError({ ok: false, status: response.status, headers: response.headers,
     json: () => parseJson(bytes, 'Server response') }, '', { credentialSource: client.source, profile: client.profile.name });
+  if (!error.hint) {
+    switch (error.serverCode) {
+      case 'import_reserved_text':
+        error.hint = '维护文件中有值与 __CLEAR__ 完全相同。按 details.response 核对记录和字段，可用 display 导出查看原文，不要转义。'; break;
+      case 'import_job_view_changed':
+        error.hint = '重新读取 viewVersion，丢弃旧 cursor，从第一页重新查询 rows 或 issues。'; break;
+      case 'import_job_request_conflict':
+        error.hint = '用原 requestId 查询已受理任务。核对文件和选项，确认为另一份导入时才用新 requestId。'; break;
+      case 'import_job_plan_changed':
+      case 'import_job_not_continuable':
+        error.hint = '读取最新任务状态和 planRevision。仅当 canRecheck 为 true 时重新检查，核对新预检后再确认。不要重复提交旧版本。'; break;
+      case 'import_template_stale':
+      case 'import_template_invalid':
+        error.hint = '核对原文件的 filePurpose、uniqueField、blankPolicy 和编排。模板失效时重新下载并填写，再运行 data import check。'; break;
+      default:
+        error.hint = '核对 serverCode 和 details.response。若写入结果不确定，先查询原任务，不要重复提交。';
+    }
+  }
+  throw error;
 }
 
 async function jsonRequest(client, method, path, options = {}) {
@@ -139,9 +158,9 @@ async function capabilities(client, options, requireSupported = true, deadline) 
   if (!isObject(value) || value.entityCode !== client.entity || !isObject(jobs) || jobs.protocol !== protocol ||
       !Array.isArray(jobs.commitModes) || !jobs.commitModes.includes('chunked') ||
       !Number.isSafeInteger(jobs.limits?.maximumFileBytes) || jobs.limits.maximumFileBytes < 0)
-    throw new CliError('This server does not advertise the required import job protocol and file limit.', { code: 'import_jobs_unavailable' });
+    throw new CliError('This server does not advertise the required import job protocol and file limit.', { code: 'import_jobs_unavailable', hint: '用 data import capabilities 核对服务的导入协议和文件限制。' });
   if (requireSupported && jobs.supported !== true)
-    throw new CliError('Chunked import is unavailable for this object.', { code: 'import_jobs_unavailable', details: { reasons: jobs.unavailableReasons ?? [] } });
+    throw new CliError('Chunked import is unavailable for this object.', { code: 'import_jobs_unavailable', hint: '查看 details.reasons，核对对象权限和编排的分批处理资格后再检查。', details: { reasons: jobs.unavailableReasons ?? [] } });
   const orchestrationId = options?.importBinding?.orchestrationId;
   if (requireSupported && orchestrationId) {
     const definition = Array.isArray(value.orchestrations) && value.orchestrations.find(item => item.id === orchestrationId);
@@ -177,20 +196,46 @@ function pageSize(args) {
   return value;
 }
 
-function hint(entity, jobId, requestId) {
-  return jobId ? `Use data import show --entity ${JSON.stringify(entity)} --job ${jobId} with the same server, identity, tenant and application.` :
-    `Use data import list --entity ${JSON.stringify(entity)} --request-id ${requestId} with the same server, identity, tenant and application before retrying.`;
+function targetArgs(entity, application) {
+  return `--entity ${JSON.stringify(entity)}` + (application ? ` --application ${JSON.stringify(application)}` : '');
 }
 
-function contextualError(error, entity, requestId, job, knownJobId) {
+function hint(client, jobId, requestId) {
+  const target = targetArgs(client.entity, client.application);
+  return jobId ? `Use data import show ${target} --job ${jobId} with the same server, identity, tenant and application.` :
+    `Use data import list ${target} --request-id ${requestId} with the same server, identity, tenant and application before retrying.`;
+}
+
+function contextualError(error, client, requestId, job, knownJobId) {
+  if (error.details?.jobId) return error;
   const code = error.code ?? 'operation_failed';
   const serverRequestId = error.requestId;
   const id = job?.requestId ?? requestId, jobId = job?.jobId ?? knownJobId;
   return new CliError(error.message, { code, httpStatus: error.httpStatus, serverCode: error.serverCode,
     requestId: id ?? serverRequestId,
-    hint: [id || jobId ? hint(entity, jobId, id) : undefined, error.hint].filter(Boolean).join(' ') || undefined,
+    hint: [id || jobId ? hint(client, jobId, id) : undefined, error.hint].filter(Boolean).join(' ') || undefined,
     details: { ...error.details, ...(serverRequestId && serverRequestId !== id ? { serverRequestId } : {}),
       ...(id ? { requestId: id } : {}), ...(jobId ? { jobId } : {}), ...(job ? { job } : {}) } });
+}
+
+// Use only actions currently advertised by the job. Guidance never resumes or confirms it.
+function jobHint(job, application) {
+  const target = `${targetArgs(job.entityCode, application)} --job ${job.jobId}`;
+  const committed = job.progress.committedOutputRows ? '已提交记录会保留，请只处理未提交的来源。' : '';
+  if (job.status === 'invalid') {
+    const issues = job.viewVersion ? `用 data import issues ${target} 查看来源行、字段和错误码。` : '';
+    const fix = job.problem?.code === 'import_template_stale' ? '核对原文件的用途、匹配字段、空白策略和编排。' :
+      /^import_workbook_/.test(job.problem?.code) ? '用标准模板重新整理数据，不要猜测损坏的单元格内容。' : '按 problem 或字段错误修正文件。';
+    return `${committed}${issues}${fix}重新运行 data import check，核对预检后再确认。`;
+  }
+  if (job.status === 'canceled') return committed + (job.canDownloadRemaining ?
+    `用 data import download ${target} --purpose remaining --out <新文件.xlsx> 下载未提交的来源。` : '任务已结束，请核对结果。');
+  if (job.status !== 'paused' && job.status !== 'expired') return;
+  const resume = `data import resume ${target} --plan-revision ${job.planRevision}`;
+  if (job.canContinue && job.pauseReason !== 'import_job_plan_changed')
+    return `${committed}核对 pauseReason 和 problem，处理暂停原因后可用 ${resume} --action continue 继续。`;
+  if (job.canRecheck) return `${committed}用 ${resume} --action recheck 重新预检剩余资料，核对新计划后再确认。`;
+  return committed + '当前无法恢复。核对任务状态、问题及权限，勿重复提交原文件。';
 }
 
 function outputJob(ctx, job) {
@@ -200,14 +245,14 @@ function outputJob(ctx, job) {
   }
   const committed = job.progress.committedOutputRows;
   const message = job.status === 'ready' ? (committed ? `已提交 ${committed} 条，剩余资料预检通过，待确认。` : '预检通过，待确认。') :
-    job.status === 'completed' ? '导入完成。' : job.status === 'paused' ? '导入已暂停，可按允许的操作继续。' :
+    job.status === 'completed' ? '导入完成。' : job.status === 'paused' ? '导入已暂停。' :
     job.status === 'canceled' ? '本次导入已结束；已提交的记录保留。' :
     job.status === 'invalid' ? '预检未通过，请查看问题。' :
     job.status === 'expired' ? '预检计划已过期，请查看可用操作。' :
     job.cancelRequested ? '结束请求已记录，正在等待当前处理结束。' :
     job.pauseRequested ? '暂停请求已记录，正在等待当前处理结束。' :
     job.status === 'checking' ? '文件正在预检，尚未确认写入。' : '请求已受理；请查看作业状态。';
-  ctx.reporter.print({ ...job, message });
+  ctx.reporter.print({ ...job, message, hint: jobHint(job, ctx.args.value('application')) });
   return 0;
 }
 
@@ -227,7 +272,7 @@ async function waitJob(ctx, client, initial, mode, deadline) {
   for (;;) {
     const decision = waitDecision(job, mode);
     if (decision === 'success') return job;
-    if (decision === 'failure') throw new CliError(`Import stopped in state ${job.status}.`, { code: 'import_job_stopped', details: { job } });
+    if (decision === 'failure') throw new CliError(`Import stopped in state ${job.status}.`, { code: 'import_job_stopped', hint: jobHint(job, client.application), details: { job } });
     if (job.disclosure === 'restricted') {
       if (lastVersion !== 'restricted') ctx.reporter.progress(`Import ${job.jobId}: details unavailable; waiting for an authorized result.`);
       lastVersion = 'restricted';
@@ -238,14 +283,14 @@ async function waitJob(ctx, client, initial, mode, deadline) {
     const left = deadline - performance.now();
     if (left <= 0) throw new CliError('Stopped waiting; the server job may still be running.', { code: 'import_wait_timeout', details: { job } });
     try { await delay(Math.min(ctx.args.integer('poll-interval', 2) * 1000, left), undefined, { signal: client.signal }); }
-    catch (error) { throw contextualError(abortError(client, error, deadline), client.entity, job.requestId, job); }
+    catch (error) { throw contextualError(abortError(client, error, deadline), client, job.requestId, job); }
     if (performance.now() >= deadline) throw new CliError('Stopped waiting; the server job may still be running.', { code: 'import_wait_timeout', details: { job } });
     try {
       const next = validatedJob(await jsonRequest(client, 'GET', `${client.root}/imports/jobs/${segment(job.jobId)}`, { deadline }), client.entity, job.jobId.toLowerCase(), job.requestId.toLowerCase());
       if (next.disclosure !== 'restricted' && job.disclosure !== 'restricted' && next.version < job.version)
         throw invalidResponse('The server returned an older import job state.');
       job = next;
-    } catch (error) { throw contextualError(error, client.entity, job.requestId, job); }
+    } catch (error) { throw contextualError(error, client, job.requestId, job); }
   }
 }
 
@@ -331,8 +376,7 @@ export async function dataImportCommands(ctx) {
       return 0;
     }
     if (action === 'check') {
-      requestId = requireId(args.value('request-id') ?? randomBytes(16).toString('hex'), '--request-id');
-      reporter.progress(`Request ID: ${requestId}. ${hint(client.entity, undefined, requestId)}`);
+      const id = requireId(args.value('request-id') ?? randomBytes(16).toString('hex'), '--request-id');
       const options = await importOptions(args, true), input = resolve(args.required('file'));
       if (extname(input).toLowerCase() !== '.xlsx') throw invalid('--file must be an XLSX file.');
       const jobs = await capabilities(client, options, true, deadline);
@@ -340,6 +384,8 @@ export async function dataImportCommands(ctx) {
       if (!info.isFile() || info.size < 1 || jobs.limits.maximumFileBytes > 0 && info.size > jobs.limits.maximumFileBytes) throw invalid('The XLSX is empty, not a regular file, or exceeds the server file limit.');
       const blob = await openAsBlob(input, { type: mime });
       if (blob.size !== info.size || jobs.limits.maximumFileBytes > 0 && blob.size > jobs.limits.maximumFileBytes) throw invalid('The XLSX changed or exceeds the server file limit.');
+      requestId = id;
+      reporter.progress(`Request ID: ${requestId}. ${hint(client, undefined, requestId)}`);
       const form = new FormData();
       form.set('file', blob, 'import.xlsx'); form.set('options', JSON.stringify(options)); form.set('requestId', requestId);
       form.set('coordination', protocol); form.set('commitMode', 'chunked');
@@ -401,8 +447,12 @@ export async function dataImportCommands(ctx) {
     if (wait) job = await waitJob(ctx, client, job, mode, deadline);
     return outputJob(ctx, job);
   } catch (error) {
+    if (error.code === 'invalid_arguments') throw error;
+    const cause = error.serverCode ?? error.code;
+    if (cause === 'import_job_view_not_ready') error.hint = '等待预检完成，读取最新 viewVersion 后再查明细。';
+    if (cause === 'import_job_details_unavailable' || cause === 'import_job_result_expired') error.hint = '核对结果保留期限、原账号、租户、应用和权限。请先查原任务，不要重复上传。';
     const last = error.details?.job ?? job;
-    if (client && (requestId || last || requestedJobId)) throw contextualError(error, client.entity, requestId, last, requestedJobId);
+    if (client && (requestId || last || requestedJobId)) throw contextualError(error, client, requestId, last, requestedJobId);
     throw error;
   } finally { process.removeListener('SIGINT', interrupt); }
 }
