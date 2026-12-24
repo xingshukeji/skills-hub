@@ -113,14 +113,17 @@ test('template, whole-file check and reviewed revision use the documented paths 
   });
   f.profile(service.url, 'tenant-demo', 'synthetic-token');
   const optionsFile = join(f.directory, 'options.json'), template = join(f.directory, 'template.xlsx'), input = join(f.directory, 'input.xlsx');
-  await writeFile(optionsFile, JSON.stringify(options)); await writeFile(input, 'whole workbook');
+  const templateOptions = { ...options, columnPresentation: { fields: { product_code__c: { comment: 'x'.repeat(65536) } } } };
+  await writeFile(optionsFile, JSON.stringify(templateOptions)); await writeFile(input, 'whole workbook');
   const gotTemplate = await f.run(['data', 'import', 'template', ...baseArgs, '--options-json', optionsFile, '--out', template]);
   assert.equal(gotTemplate.code, 0, gotTemplate.stdout); assert.equal(await readFile(template, 'utf8'), 'signed-template');
-  assert.deepEqual(calls.find(hit => hit.url === `${root}/template`).json(), options);
+  assert.deepEqual(calls.find(hit => hit.url === `${root}/template`).json(), templateOptions);
   const checked = await f.run(['data', 'import', 'check', ...baseArgs, '--options-json', optionsFile, '--file', input, '--request-id', requestId, '--wait']);
   assert.equal(checked.code, 0, checked.stdout); assert.match(checked.stderr, new RegExp(requestId));
   assert.equal(output(checked).data.jobId, jobId); assert.match(output(checked).data.message, /待确认/);
   const upload = calls.find(hit => hit.url === `${root}/jobs` && hit.method === 'POST');
+  assert.equal(upload.body.includes('columnPresentation'), false);
+  assert.ok(upload.body.includes(JSON.stringify(options)));
   assert.match(upload.headers['content-type'], /^multipart\/form-data; boundary=/);
   for (const fragment of ['whole workbook', 'name="options"', 'product_code__c', 'name="requestId"', requestId,
     'name="coordination"', 'xrain-import-jobs-v2', 'name="commitMode"', 'chunked']) assert.ok(upload.body.includes(fragment), fragment);

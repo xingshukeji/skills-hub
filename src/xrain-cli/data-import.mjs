@@ -158,6 +158,8 @@ async function capabilities(client, options, requireSupported = true, deadline) 
 async function importOptions(args, job = false) {
   const value = args.has('options-json') ? await readJsonInput(args.value('options-json'), 'Import options') : { ...defaultOptions };
   if (!isObject(value)) throw invalid('Import options must be a JSON object.');
+  // A template options file can also be used for check. Never submit presentation to the job.
+  if (job) delete value.columnPresentation;
   // Only the job multipart protocol caps its options part at 65536 bytes.
   if (job && Buffer.byteLength(JSON.stringify(value)) > 65536) throw invalid('Import job options must be at most 65536 bytes.');
   return value;

@@ -134,7 +134,7 @@ test('file export preserves the exact authorized request and never replaces or l
   const service = await mockServer(t, (hit, res) => {
     if (hit.method === 'GET') { respond(res, { maximumFileBytes: 1024 * 1024 }); return; }
     assert.equal(hit.url, '/api/data/v1/entities/customer/records:exportFile');
-    assert.deepEqual(hit.json(), { query: { fields: ['name'], pageSize: 10 }, selectedRecordIds: ['visible-record'], exportPurpose: 'roundTrip' });
+    assert.deepEqual(hit.json(), { query: { fields: ['name'], pageSize: 10 }, selectedRecordIds: ['visible-record'], exportPurpose: 'roundTrip', columnPresentation: { order: ['name'] } });
     if (mode === 'denied') { respond(res, { error: 'FORBIDDEN' }, 403); return; }
     if (mode === 'wrong') { respond(res, { notAWorkbook: true }); return; }
     res.writeHead(200, { 'Content-Type': mime, 'Content-Length': workbook.length });
@@ -143,7 +143,7 @@ test('file export preserves the exact authorized request and never replaces or l
   });
   f.profile(service.url, 'tenant-one', 'synthetic-token');
   const file = join(f.directory, 'export.json'), out = join(f.directory, 'records.xlsx');
-  writeFileSync(file, JSON.stringify({ query: { fields: ['name'], pageSize: 10 }, selectedRecordIds: ['visible-record'], exportPurpose: 'roundTrip' }));
+  writeFileSync(file, JSON.stringify({ query: { fields: ['name'], pageSize: 10 }, selectedRecordIds: ['visible-record'], exportPurpose: 'roundTrip', columnPresentation: { order: ['name'] } }));
   const args = ['data', 'export-file', 'customer', '--request-json', file, '--out', out, '--json'];
   const result = await f.run(args); assert.equal(result.code, 0, result.stdout); assert.deepEqual(readFileSync(out), workbook);
   const requests = service.hits.filter(hit => hit.method === 'POST').length;

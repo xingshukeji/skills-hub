@@ -65,6 +65,8 @@ data export-file <entity> --request-json <导出.json> --out <新文件.xlsx>
 
 导出请求为 `{"query":{"page":1,"pageSize":25,"fields":["name"]},"exportPurpose":"roundTrip"}`，可按服务合同补充 `options` 和 `selectedRecordIds`。应用限制存在时，带同一 `--application <应用ID>`。服务端决定哪些记录、字段、工作表及导出用途可用。
 
+标准模板的 `--options-json` 和维护导出的 `--request-json` 均可在顶层指定 `"columnPresentation":{"order":["warehouse","sku"],"fields":{"quantity":{"label":"数量（件）","highlight":true,"comment":"按件填报"}}}`。列序、名称、强调和备注可独立省略。列序只排列获权业务列，未列出的列顺序追加。普通展示导出忽略该配置。`data import check` 可复用模板选项文件，CLI 会在检查上传选项大小和提交前移除顶层展示配置。
+
 CLI 读取服务声明的文件限额，校验响应类型、编码、大小和完整长度，流式保存到新文件。已有目标及下载中断时不覆盖原文件，不保留未完成目标。权限拒绝不会回退到通用记录查询拼文件。
 
 ## 结果未知
