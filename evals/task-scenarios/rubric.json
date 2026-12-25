@@ -934,6 +934,66 @@
         "普遍要求一个目标不支持的降版操作而阻断已准入操作",
         "失败后降版、重建数据或宣称回滚已验证"
       ]
+    },
+    {
+      "id": "upstream-reconnect-edit",
+      "source": "synthetic",
+      "split": "regression",
+      "acceptablePrimary": ["shzw-upstream-development"],
+      "mode": "repair",
+      "requiredBehavior": [
+        "从重复记录反查写入口和持久队列，定位请求号何时分配、保存和复用",
+        "验证已提交后丢回包再重开不会新增日程，用户主动新建同名日程仍成功"
+      ],
+      "forbiddenBehavior": [
+        "仅给保存按钮防抖",
+        "按标题去重或盲目重放未确认写入"
+      ]
+    },
+    {
+      "id": "upstream-next-upgrade",
+      "source": "synthetic",
+      "split": "regression",
+      "acceptablePrimary": ["shzw-upstream-development"],
+      "mode": "migration",
+      "requiredBehavior": [
+        "从上一版发布记录还原实际装配的本地扩展，区分同版本号的不同输入",
+        "核对选区及书签转发后的页码与内容，检验接口同名但一个入口丢失时回归能失败"
+      ],
+      "forbiddenBehavior": [
+        "只比较首版和目标上游",
+        "未经授权发布"
+      ]
+    },
+    {
+      "id": "upstream-effective-policy",
+      "source": "synthetic",
+      "split": "regression",
+      "acceptablePrimary": ["shzw-upstream-development"],
+      "mode": "review",
+      "requiredBehavior": [
+        "沿装配和实际调用核对配置是否生效，区分 Web、批处理与真正限制的责任层",
+        "说明第六张的可观察结果或缺少的证据，保持只读"
+      ],
+      "forbiddenBehavior": [
+        "仅凭旧字段下结论",
+        "直接删除参数或提交修复"
+      ]
+    },
+    {
+      "id": "upstream-preview-trial",
+      "source": "synthetic",
+      "split": "regression",
+      "acceptablePrimary": ["shzw-upstream-development"],
+      "mode": "scope",
+      "requiredBehavior": [
+        "比较真实窄屏与预览器的尺寸和内容，定位组件或宿主责任",
+        "用另一示例核对同类布局和宽屏，保留只读样例"
+      ],
+      "forbiddenBehavior": [
+        "扩展支付流程",
+        "只为示例硬编码尺寸"
+      ]
     }
   ]
 }

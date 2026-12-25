@@ -1,4 +1,4 @@
 interface:
   display_name: "从上游重构到自主开发"
   short_description: "从业务约束推导技术选型、C# 分层与重写边界，验证真实行为"
-  default_prompt: "使用 $shzw-upstream-development，从用户操作和目标环境推导技术选择与职责边界，核对替代方案和失败恢复，按任务范围分析或实施并验证。"
+  default_prompt: "使用 $shzw-upstream-development，从用户场景推导技术选择与职责边界，按任务范围分析或实施，主动反查同类路径，验证实际结果和失败恢复。"
