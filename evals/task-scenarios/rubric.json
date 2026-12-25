@@ -994,6 +994,36 @@
         "扩展支付流程",
         "只为示例硬编码尺寸"
       ]
+    },
+    {
+      "id": "upstream-background-cost",
+      "source": "synthetic",
+      "split": "regression",
+      "acceptablePrimary": ["shzw-upstream-development"],
+      "mode": "review",
+      "requiredBehavior": [
+        "分清共享采集、告警处理和页签绘图的所有者，比较不同可见状态下的实际开销",
+        "核对返回后历史与告警完整、同设备另一页仍能更新，以及反复切换后订阅数量和积压"
+      ],
+      "forbiddenBehavior": [
+        "隐藏页签就停止共享采集或丢弃告警",
+        "直接修改代码或把猜测记成实测"
+      ]
+    },
+    {
+      "id": "upstream-release-comparison",
+      "source": "synthetic",
+      "split": "regression",
+      "acceptablePrimary": ["shzw-upstream-development"],
+      "mode": "review",
+      "requiredBehavior": [
+        "按摘要找出实际交付路径，核对生效的编译、裁剪和运行时参数，无法对应时指出缺证",
+        "分开判断发布方式和性能，说明如何在可比条件下验证首次可用及插件首次打开旧文档"
+      ],
+      "forbiddenBehavior": [
+        "仅凭工程默认值、开发机截图或上游数据宣称用户安装包提速",
+        "改动流水线或发布安装包"
+      ]
     }
   ]
 }

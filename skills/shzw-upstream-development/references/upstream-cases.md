@@ -1,6 +1,6 @@
 # 从公开项目辨认技术取舍
 
-以下以 [token 的公开账号](https://github.com/239573049)、署名文章和参与项目为例。Octopus 的观察截止到 [697f1c18](https://github.com/AIDotNet/Octopus/commit/697f1c18)，日期按 2026 年 12 月的提交和文章记录。多人协作、合并和工具生成都可能出现在同一署名下。不要从作者栏推断谁手写了代码、谁理解了细节或团队一致同意了什么。
+以下以 [token 的公开账号](https://github.com/239573049)、署名文章和参与项目为例。Octopus 的迁移时间线追到 [697f1c18](https://github.com/AIDotNet/Octopus/commit/697f1c18)，2.0 发布文章另与预览期源码对读。日期按 2026 年 12 月的提交和文章记录。多人协作、合并和工具生成都可能出现在同一署名下。不要从作者栏推断谁手写了代码、谁理解了细节或团队一致同意了什么。
 
 ## 观察到的偏向
 
@@ -33,6 +33,16 @@
 - [行为回归](https://github.com/AIDotNet/Octopus/blob/8e2433d8/tests/Octopus.App.AwAUI.Tests/ParityRegressionTests.cs)把旧问题带到新实现，例如远端会话不能误用本地文件动作、远程刷新不能掩盖本地未保存冲突。复用旧缺陷的触发条件和后果，允许控件结构变化。
 - [性能检查](https://github.com/AIDotNet/Octopus/blob/8e2433d8/tests/Octopus.App.AwAUI.Tests/PerformanceGuardrailTests.cs)覆盖长时间线首帧、五路流式更新时的构建次数与帧耗时、切换标签时的控件复用。它们能阻止特定退化，无法证明真实设备的常驻内存和空闲功耗都达标。
 - [迁移 CI](https://github.com/AIDotNet/Octopus/blob/8e2433d8/.github/workflows/awaui-ci.yml)列出本地化生成器、终端、桌面和移动四套测试。同提交另有 [AOT 发布检查](https://github.com/AIDotNet/Octopus/blob/8e2433d8/tools/check-awaui-aot.sh)。该工作流未调用后者，要另找目标平台发布记录。
+
+### 从 Octopus 2.0 发布文章核对空闲成本
+
+作者在 [Octopus 2.0 发布文章](https://mp.weixin.qq.com/s/PRpqk79mjj_WzYCxqyfCCw)中把原生编译、面板按需创建、减少后台重绘、历史与 Diff 后台计算、空闲进程挂起放在同一次迁移中讨论。文中的 61.1 MB 是一次 Windows 桌面宿主读数，智能体和 Node.js 另列。用它确定测量范围，不能据此推算整个进程组的长期占用或某一项改动的收益。
+
+可用预览期提交 `ada199ef` 对读三个例子。它们只说明该提交已有的机制，正式包仍需[按制品核对](rewrite.md#发布制品对照)。
+
+- [桌面工程](https://github.com/AIDotNet/Octopus/blob/ada199ef/src/Octopus.App/Octopus.App.csproj)默认开启 NativeAOT。追到交付脚本，核对是否被目标平台参数覆盖。
+- [集中扫描](https://github.com/AIDotNet/Octopus/blob/ada199ef/src/Octopus.App/AgentGui/Live/AwAcpIdleReaper.cs)与[会话控制器](https://github.com/AIDotNet/Octopus/blob/ada199ef/src/Octopus.App/AgentGui/Live/AwAcpSessionController.cs)分工。后者检查可恢复性、保持运行设置、活动回合、排队输入和待审批项。挂起子进程、云主机休眠和删除持久数据各有独立条件。
+- [性能回归](https://github.com/AIDotNet/Octopus/blob/ada199ef/tests/Octopus.App.Tests/PerformanceGuardrailTests.cs)检查历史批量更新、隐藏特效、图片缓存和关闭文件后的缓冲区释放。换到自己的宿主还要观察首次打开、持续输出时的输入延迟与多次重开后的占用。
 
 ### 为什么值得尝试，什么仍不足以放行
 
